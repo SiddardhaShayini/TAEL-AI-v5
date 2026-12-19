@@ -1,0 +1,64 @@
+# Local / Project Memory (Do Not Commit)
+.tael/
+PROJECT_MEMORY.md
+PHASES.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.venv/
+venv/
+ENV/
+env/
+
+# Jupyter / Notebooks
+.ipynb_checkpoints/
+
+# Model weights, datasets & large artifacts
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.gguf
+*.ckpt
+*.h5
+checkpoints/
+data/
+datasets/
+logs/
+wandb/
+
+# IDEs & Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS (Windows / macOS)
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Environment variables
+.env
+.env.local
