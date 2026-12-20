@@ -1,0 +1,63 @@
+//! Basic health-check IPC commands (`ping` and `db_health`).
+
+use serde::Serialize;
+use tauri::State;
+
+use crate::database::DatabaseState;
+
+#[derive(Debug, Serialize)]
+pub struct HealthResponse {
+    pub status: &'static str,
+    pub app_name: &'static str,
+    pub version: &'static str,
+    pub offline_only: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DbHealthResponse {
+    pub ok: bool,
+    pub schema_version: i64,
+    pub table_count: i64,
+    pub db_path: String,
+}
+
+/// Lightweight IPC health check called by the frontend to verify backend connectivity.
+#[tauri::command]
+pub fn ping() -> HealthResponse {
+    HealthResponse {
+        status: "ok",
+        app_name: "TAEL AI",
+        version: env!("CARGO_PKG_VERSION"),
+        offline_only: true,
+    }
+}
+
+/// Report SQLite + sqlite-vec readiness and schema version to the frontend.
+#[tauri::command]
+pub fn db_health(state: State<'_, DatabaseState>) -> Result<DbHealthResponse, String> {
+    let guard = state
+        .conn
+        .lock()
+        .map_err(|_| "Database lock poisoned".to_string())?;
+    let conn = guard
+        .as_ref()
+        .ok_or_else(|| "Database connection is closed".to_string())?;
+
+    let schema_version: i64 = conn
+        .query_row("PRAGMA user_version;", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    let table_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'embeddings_%';",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    Ok(DbHealthResponse {
+        ok: schema_version >= 1 && table_count >= 13,
+        schema_version,
+        table_count,
+        db_path: state.db_path.display().to_string(),
+    })
+}

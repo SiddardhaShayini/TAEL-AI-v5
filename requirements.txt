@@ -1,0 +1,5 @@
+# TAEL AI v5 — Python Dependencies
+# Uses Python 3.12+ stdlib tomllib and sqlite3.
+loguru>=0.7.2,<1.0.0
+psutil>=5.9.8,<8.0.0
+sqlite-vec>=0.1.6,<1.0.0

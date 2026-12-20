@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Minimal least-privilege default capability for TAEL AI v5.","local":true,"windows":["main"],"permissions":["core:default"]}}
