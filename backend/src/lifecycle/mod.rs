@@ -7,19 +7,22 @@
 use std::sync::Mutex;
 
 use crate::database::{close_database, init_database, resolve_db_path, DatabaseState};
+use crate::model_runtime::{shutdown_runtime, ModelRuntimeState};
 
-/// Initialize startup resources and return managed `DatabaseState`.
-pub fn on_startup() -> DatabaseState {
+/// Initialize startup resources and return managed `DatabaseState` and `ModelRuntimeState`.
+pub fn on_startup() -> (DatabaseState, ModelRuntimeState) {
     let db_path = resolve_db_path();
     let conn = init_database(&db_path).expect("failed to initialize database/tael.db");
-    DatabaseState {
+    let db_state = DatabaseState {
         conn: Mutex::new(Some(conn)),
         db_path,
-    }
+    };
+    let model_state = ModelRuntimeState::default();
+    (db_state, model_state)
 }
 
 /// Runs when the main window receives `CloseRequested` so no child processes or DB locks remain.
-pub fn on_shutdown(db_state: &DatabaseState) {
-    // Phase 3 will cancel active generation, unload the model, and terminate llama.cpp here.
+pub fn on_shutdown(db_state: &DatabaseState, model_state: &ModelRuntimeState) {
+    shutdown_runtime(model_state);
     close_database(db_state);
 }

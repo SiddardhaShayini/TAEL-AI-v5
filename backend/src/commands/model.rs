@@ -1,0 +1,120 @@
+//! Tauri IPC commands for local GGUF model management and streaming inference.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use tauri::{AppHandle, State};
+
+use crate::model_runtime::{resolve_project_root, ModelRuntimeState};
+
+#[derive(Debug, Serialize)]
+pub struct LocalModelInfo {
+    pub id: String,
+    pub name: String,
+    pub file_path: String,
+    pub size_mb: u64,
+}
+
+#[tauri::command]
+pub fn model_list() -> Result<Vec<LocalModelInfo>, String> {
+    let root = resolve_project_root();
+    let models_dir = root.join("ai").join("models");
+    let mut models = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&models_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("gguf") {
+                let name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("model")
+                    .to_string();
+                let size_mb = entry.metadata().map(|m| m.len() / (1024 * 1024)).unwrap_or(0);
+                let rel_path = PathBuf::from("ai/models")
+                    .join(path.file_name().unwrap_or_default())
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                models.push(LocalModelInfo {
+                    id: name.to_lowercase(),
+                    name,
+                    file_path: rel_path,
+                    size_mb,
+                });
+            }
+        }
+    }
+    models.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(models)
+}
+
+#[tauri::command]
+pub fn model_load(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    model_path: Option<String>,
+) -> Result<Value, String> {
+    runtime.request(
+        Some(app),
+        "load",
+        json!({ "model_path": model_path }),
+        Duration::from_secs(60),
+    )
+}
+
+#[tauri::command]
+pub fn model_stream(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    prompt: String,
+    temperature: Option<f64>,
+    max_tokens: Option<u32>,
+) -> Result<String, String> {
+    let mut params = serde_json::Map::new();
+    if let Some(t) = temperature {
+        params.insert("temperature".to_string(), json!(t));
+    }
+    if let Some(m) = max_tokens {
+        params.insert("max_tokens".to_string(), json!(m));
+    }
+    runtime.start_stream(
+        app,
+        json!({
+            "prompt": prompt,
+            "params": Value::Object(params),
+        }),
+    )
+}
+
+#[tauri::command]
+pub fn model_cancel(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+) -> Result<Value, String> {
+    runtime.request(Some(app), "cancel", json!({}), Duration::from_secs(5))
+}
+
+#[tauri::command]
+pub fn model_unload(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+) -> Result<Value, String> {
+    runtime.request(Some(app), "unload", json!({}), Duration::from_secs(10))
+}
+
+#[tauri::command]
+pub fn model_health(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+) -> Result<Value, String> {
+    runtime.quick_health(Some(app))
+}
+
+#[tauri::command]
+pub fn model_statistics(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+) -> Result<Value, String> {
+    runtime.request(Some(app), "statistics", json!({}), Duration::from_secs(5))
+}

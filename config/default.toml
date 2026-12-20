@@ -16,8 +16,8 @@ embeddings_model_dir = "ai/embeddings/models"
 tesseract_path = ""
 
 [model]
-default_id = "ministral-3-3b-instruct-q4_k_m"
-default_file = "ai/models/Ministral-3-3B-Instruct-Q4_K_M.gguf"
+default_id = "ministral-3-3b-instruct-2512-q4_k_m"
+default_file = "ai/models/Ministral-3-3B-Instruct-2512-Q4_K_M.gguf"
 quantization = "Q4_K_M"
 context_length = 4096
 max_tokens = 1024
