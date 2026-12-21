@@ -176,3 +176,11 @@ pub fn ai_detect_params(
         Duration::from_secs(5),
     )
 }
+
+#[tauri::command]
+pub fn hardware_status(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+) -> Result<Value, String> {
+    runtime.request(Some(app), "hardware_status", json!({}), Duration::from_secs(5))
+}

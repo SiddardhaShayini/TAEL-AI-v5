@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional, Sequence
 
 from ai.enhancement import EnhancedPromptDraft, PromptEnhancer, ReviewAction
+from ai.hardware import HardwareMonitor
 from ai.inference import BuiltContext, ContextBuilder
 from ai.parameters import AdaptiveParameterEngine, AdaptiveResult
 from ai.prompts import TAEL_SYSTEM_PROMPT
@@ -24,13 +25,18 @@ class PreparedInference:
 
 
 class AIEngine:
-    """Coordinates Prompt Enhancement, Adaptive Parameters, and ContextBuilder."""
+    """Coordinates Prompt Enhancement, Adaptive Parameters, Hardware Caps, and ContextBuilder."""
 
-    def __init__(self, app_config: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(
+        self,
+        app_config: Optional[Dict[str, Any]] = None,
+        hardware_monitor: Optional[HardwareMonitor] = None,
+    ) -> None:
         self.config = app_config or load_config()
         self.enhancer = PromptEnhancer()
         self.adaptive = AdaptiveParameterEngine()
         self.context_builder = ContextBuilder()
+        self.hardware_monitor = hardware_monitor or HardwareMonitor(self.config)
 
     def create_enhancement_draft(
         self,
@@ -84,13 +90,17 @@ class AIEngine:
         manual_overrides: Optional[Dict[str, Any]] = None,
         hardware_caps: Optional[Dict[str, Any]] = None,
     ) -> PreparedInference:
+        effective_caps = hardware_caps
+        if effective_caps is None and self.hardware_monitor is not None:
+            effective_caps = self.hardware_monitor.current_policy().to_hardware_caps()
+
         params = self.adaptive.resolve(
             approved_prompt,
             self.config,
             has_rag_context=bool(rag_chunks),
             adaptive_enabled=adaptive_enabled,
             manual_overrides=manual_overrides,
-            hardware_caps=hardware_caps,
+            hardware_caps=effective_caps,
         )
         context = self.context_builder.build(
             approved_prompt,

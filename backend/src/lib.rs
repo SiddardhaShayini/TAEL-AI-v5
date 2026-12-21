@@ -30,6 +30,7 @@ pub fn run() {
             commands::model::ai_enhance_prompt,
             commands::model::ai_resolve_prompt,
             commands::model::ai_detect_params,
+            commands::model::hardware_status,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {

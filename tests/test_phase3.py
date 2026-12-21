@@ -63,15 +63,24 @@ class TestModelProvider(unittest.TestCase):
             text=True,
         ) as proc:
             assert proc.stdin is not None and proc.stdout is not None
+
+            def _read_reply(expected_id: str) -> dict:
+                while True:
+                    line = proc.stdout.readline()
+                    assert line, "Worker stdout closed unexpectedly"
+                    msg = json.loads(line)
+                    if msg.get("id") == expected_id:
+                        return msg
+
             proc.stdin.write(json.dumps({"cmd": "health", "id": "1"}) + "\n")
             proc.stdin.flush()
-            health_line = json.loads(proc.stdout.readline())
+            health_line = _read_reply("1")
             self.assertEqual(health_line["type"], "ok")
             self.assertFalse(health_line["health"]["loaded"])
 
             proc.stdin.write(json.dumps({"cmd": "shutdown", "id": "2"}) + "\n")
             proc.stdin.flush()
-            shutdown_line = json.loads(proc.stdout.readline())
+            shutdown_line = _read_reply("2")
             self.assertEqual(shutdown_line["type"], "ok")
             self.assertTrue(shutdown_line["shutdown"])
 

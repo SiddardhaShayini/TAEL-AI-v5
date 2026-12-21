@@ -106,6 +106,16 @@ fn spawn_worker(app_handle: Option<AppHandle>) -> Result<WorkerHandle, String> {
                         let _ = app.emit("llm://done", &msg);
                     }
                 }
+                "hardware" => {
+                    if let Some(app) = &app_handle {
+                        let _ = app.emit("hardware://telemetry", &msg);
+                    }
+                }
+                "hardware_warning" => {
+                    if let Some(app) = &app_handle {
+                        let _ = app.emit("hardware://warning", &msg);
+                    }
+                }
                 "error" => {
                     let req_id = msg.get("id").and_then(|v| v.as_str()).map(str::to_string);
                     let mut routed = false;
