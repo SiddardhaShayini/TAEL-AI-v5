@@ -1,4 +1,4 @@
-"""JSON-lines worker process bridging Rust Tauri IPC to LlamaCppProvider.
+"""JSON-lines worker process bridging Rust Tauri IPC to LlamaCppProvider & AIEngine.
 
 Runs as a single child process managed by Tauri's lifecycle hooks and exits
 immediately on `shutdown` or EOF so zero residual processes remain.
@@ -6,15 +6,19 @@ immediately on `shutdown` or EOF so zero residual processes remain.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 import json
 import sys
 import threading
 from typing import Any, Dict
 
+from ai.engine import AIEngine
+from ai.enhancement import EnhancedPromptDraft
 from ai.logging_config import setup_logging
 from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
 from config import load_config
+from database import DatabaseManager
 
 
 def _emit(payload: Dict[str, Any]) -> None:
@@ -26,20 +30,35 @@ def main() -> int:
     cfg = load_config()
     setup_logging(cfg)
     provider = LlamaCppProvider()
+    engine = AIEngine(cfg)
+    drafts: Dict[str, EnhancedPromptDraft] = {}
     gen_thread: threading.Thread | None = None
 
     def _run_stream(req_id: str, prompt: str, params_dict: Dict[str, Any]) -> None:
-        params = GenerationConfig(
-            temperature=float(params_dict.get("temperature", cfg["model"]["temperature"])),
-            top_p=float(params_dict.get("top_p", cfg["model"]["top_p"])),
-            max_tokens=int(params_dict.get("max_tokens", cfg["model"]["max_tokens"])),
-            context_length=int(params_dict.get("context_length", cfg["model"]["context_length"])),
-            threads=int(params_dict.get("threads", cfg["model"]["threads"])),
-            batch_size=int(params_dict.get("batch_size", cfg["model"]["batch_size"])),
-            stop_sequences=params_dict.get("stop_sequences"),
-        )
+        if params_dict.get("use_context_builder"):
+            prepared = engine.prepare_prompt(
+                prompt,
+                memories=params_dict.get("memories") or (),
+                rag_chunks=params_dict.get("rag_chunks") or (),
+                history=params_dict.get("history") or (),
+                adaptive_enabled=params_dict.get("adaptive_enabled"),
+            )
+            final_prompt = prepared.context.rendered_prompt
+            params = prepared.parameters.config
+        else:
+            final_prompt = prompt
+            params = GenerationConfig(
+                temperature=float(params_dict.get("temperature", cfg["model"]["temperature"])),
+                top_p=float(params_dict.get("top_p", cfg["model"]["top_p"])),
+                max_tokens=int(params_dict.get("max_tokens", cfg["model"]["max_tokens"])),
+                context_length=int(params_dict.get("context_length", cfg["model"]["context_length"])),
+                threads=int(params_dict.get("threads", cfg["model"]["threads"])),
+                batch_size=int(params_dict.get("batch_size", cfg["model"]["batch_size"])),
+                stop_sequences=params_dict.get("stop_sequences"),
+            )
+
         try:
-            for token in provider.iter_tokens(prompt, params):
+            for token in provider.iter_tokens(final_prompt, params):
                 _emit({"type": "token", "id": req_id, "token": token})
             _emit({"type": "done", "id": req_id, "statistics": provider.statistics()})
         except Exception as exc:
@@ -63,6 +82,47 @@ def main() -> int:
                 model_path = str(req.get("model_path") or cfg["model"]["default_file"])
                 provider.load(model_path, cfg)
                 _emit({"type": "ok", "id": req_id, "health": provider.health(), "statistics": provider.statistics()})
+            elif cmd == "enhance_prompt":
+                raw_prompt = str(req.get("prompt", ""))
+                use_model = bool(req.get("use_model", False))
+                draft = engine.create_enhancement_draft(raw_prompt, provider=provider, use_model=use_model)
+                drafts[draft.draft_id] = draft
+                _emit({"type": "ok", "id": req_id, "draft": asdict(draft)})
+            elif cmd == "resolve_prompt":
+                draft_id = str(req.get("draft_id", ""))
+                action = str(req.get("action", "approve"))
+                edited_prompt = req.get("edited_prompt")
+                draft = drafts.pop(draft_id, None)
+                if draft is None:
+                    _emit({"type": "error", "id": req_id, "error": f"Unknown draft_id: {draft_id}"})
+                    continue
+                with DatabaseManager(cfg["paths"]["database"]) as db:
+                    final_prompt = engine.resolve_draft(
+                        draft,
+                        action,  # type: ignore[arg-type]
+                        edited_prompt=edited_prompt,
+                        db=db,
+                    )
+                _emit({"type": "ok", "id": req_id, "final_prompt": final_prompt, "status": draft.status})
+            elif cmd == "detect_params":
+                prompt = str(req.get("prompt", ""))
+                has_rag = bool(req.get("has_rag_context", False))
+                adaptive_enabled = req.get("adaptive_enabled")
+                res = engine.adaptive.resolve(
+                    prompt,
+                    cfg,
+                    has_rag_context=has_rag,
+                    adaptive_enabled=adaptive_enabled,
+                )
+                _emit(
+                    {
+                        "type": "ok",
+                        "id": req_id,
+                        "task_type": res.task_type,
+                        "adaptive_enabled": res.adaptive_enabled,
+                        "config": asdict(res.config),
+                    }
+                )
             elif cmd == "stream":
                 if gen_thread is not None and gen_thread.is_alive():
                     _emit({"type": "error", "id": req_id, "error": "Generation already in progress"})

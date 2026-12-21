@@ -1,0 +1,108 @@
+"""Unified AI Engine orchestrator for TAEL AI v5."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Dict, Optional, Sequence
+
+from ai.enhancement import EnhancedPromptDraft, PromptEnhancer, ReviewAction
+from ai.inference import BuiltContext, ContextBuilder
+from ai.parameters import AdaptiveParameterEngine, AdaptiveResult
+from ai.prompts import TAEL_SYSTEM_PROMPT
+from ai.providers.base import IModelProvider
+from config import load_config
+from database import DatabaseManager
+
+
+@dataclass
+class PreparedInference:
+    """Fully prepared, verified, token-bounded inference payload."""
+
+    approved_prompt: str
+    context: BuiltContext
+    parameters: AdaptiveResult
+
+
+class AIEngine:
+    """Coordinates Prompt Enhancement, Adaptive Parameters, and ContextBuilder."""
+
+    def __init__(self, app_config: Optional[Dict[str, Any]] = None) -> None:
+        self.config = app_config or load_config()
+        self.enhancer = PromptEnhancer()
+        self.adaptive = AdaptiveParameterEngine()
+        self.context_builder = ContextBuilder()
+
+    def create_enhancement_draft(
+        self,
+        raw_prompt: str,
+        *,
+        provider: Optional[IModelProvider] = None,
+        use_model: bool = False,
+    ) -> EnhancedPromptDraft:
+        return self.enhancer.enhance(raw_prompt, provider=provider, use_model=use_model)
+
+    def resolve_draft(
+        self,
+        draft: EnhancedPromptDraft,
+        action: ReviewAction,
+        *,
+        edited_prompt: Optional[str] = None,
+        db: Optional[DatabaseManager] = None,
+    ) -> str:
+        return self.enhancer.resolve(draft, action, edited_prompt=edited_prompt, db=db)
+
+    def prepare_from_draft(
+        self,
+        draft: EnhancedPromptDraft,
+        *,
+        memories: Sequence[str] = (),
+        rag_chunks: Sequence[str] = (),
+        history: Sequence[Dict[str, str]] = (),
+        adaptive_enabled: Optional[bool] = None,
+        manual_overrides: Optional[Dict[str, Any]] = None,
+        hardware_caps: Optional[Dict[str, Any]] = None,
+    ) -> PreparedInference:
+        approved = self.enhancer.verify_ready_to_send(draft)
+        return self.prepare_prompt(
+            approved,
+            memories=memories,
+            rag_chunks=rag_chunks,
+            history=history,
+            adaptive_enabled=adaptive_enabled,
+            manual_overrides=manual_overrides,
+            hardware_caps=hardware_caps,
+        )
+
+    def prepare_prompt(
+        self,
+        approved_prompt: str,
+        *,
+        memories: Sequence[str] = (),
+        rag_chunks: Sequence[str] = (),
+        history: Sequence[Dict[str, str]] = (),
+        adaptive_enabled: Optional[bool] = None,
+        manual_overrides: Optional[Dict[str, Any]] = None,
+        hardware_caps: Optional[Dict[str, Any]] = None,
+    ) -> PreparedInference:
+        params = self.adaptive.resolve(
+            approved_prompt,
+            self.config,
+            has_rag_context=bool(rag_chunks),
+            adaptive_enabled=adaptive_enabled,
+            manual_overrides=manual_overrides,
+            hardware_caps=hardware_caps,
+        )
+        context = self.context_builder.build(
+            approved_prompt,
+            system_prompt=TAEL_SYSTEM_PROMPT,
+            memories=memories,
+            rag_chunks=rag_chunks,
+            history=history,
+            context_length=params.config.context_length,
+            reserved_output_tokens=params.config.max_tokens,
+        )
+        return PreparedInference(
+            approved_prompt=approved_prompt,
+            context=context,
+            parameters=params,
+        )

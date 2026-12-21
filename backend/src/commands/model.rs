@@ -118,3 +118,61 @@ pub fn model_statistics(
 ) -> Result<Value, String> {
     runtime.request(Some(app), "statistics", json!({}), Duration::from_secs(5))
 }
+
+#[tauri::command]
+pub fn ai_enhance_prompt(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    prompt: String,
+    use_model: Option<bool>,
+) -> Result<Value, String> {
+    runtime.request(
+        Some(app),
+        "enhance_prompt",
+        json!({
+            "prompt": prompt,
+            "use_model": use_model.unwrap_or(false),
+        }),
+        Duration::from_secs(15),
+    )
+}
+
+#[tauri::command]
+pub fn ai_resolve_prompt(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    draft_id: String,
+    action: String,
+    edited_prompt: Option<String>,
+) -> Result<Value, String> {
+    runtime.request(
+        Some(app),
+        "resolve_prompt",
+        json!({
+            "draft_id": draft_id,
+            "action": action,
+            "edited_prompt": edited_prompt,
+        }),
+        Duration::from_secs(5),
+    )
+}
+
+#[tauri::command]
+pub fn ai_detect_params(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    prompt: String,
+    has_rag_context: Option<bool>,
+    adaptive_enabled: Option<bool>,
+) -> Result<Value, String> {
+    runtime.request(
+        Some(app),
+        "detect_params",
+        json!({
+            "prompt": prompt,
+            "has_rag_context": has_rag_context.unwrap_or(false),
+            "adaptive_enabled": adaptive_enabled,
+        }),
+        Duration::from_secs(5),
+    )
+}
