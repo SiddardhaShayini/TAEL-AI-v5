@@ -14,12 +14,15 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.469.0",
+    "markdown-it": "^15.1.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "shiki": "^4.7.0",
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.2.0",
+    "@types/markdown-it": "^14.2.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

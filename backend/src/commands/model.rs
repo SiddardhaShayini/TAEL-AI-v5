@@ -64,19 +64,40 @@ pub fn model_load(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn model_stream(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     prompt: String,
     temperature: Option<f64>,
+    top_p: Option<f64>,
     max_tokens: Option<u32>,
+    session_id: Option<String>,
+    use_context_builder: Option<bool>,
+    use_rag: Option<bool>,
+    adaptive_enabled: Option<bool>,
 ) -> Result<String, String> {
     let mut params = serde_json::Map::new();
     if let Some(t) = temperature {
         params.insert("temperature".to_string(), json!(t));
     }
+    if let Some(p) = top_p {
+        params.insert("top_p".to_string(), json!(p));
+    }
     if let Some(m) = max_tokens {
         params.insert("max_tokens".to_string(), json!(m));
+    }
+    if let Some(sid) = session_id {
+        params.insert("session_id".to_string(), json!(sid));
+    }
+    if let Some(ucb) = use_context_builder {
+        params.insert("use_context_builder".to_string(), json!(ucb));
+    }
+    if let Some(rag) = use_rag {
+        params.insert("use_rag".to_string(), json!(rag));
+    }
+    if let Some(adp) = adaptive_enabled {
+        params.insert("adaptive_enabled".to_string(), json!(adp));
     }
     runtime.start_stream(
         app,

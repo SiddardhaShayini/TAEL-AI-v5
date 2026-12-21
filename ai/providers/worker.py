@@ -228,10 +228,31 @@ def main() -> int:
                 elif cmd == "session_messages":
                     sid = str(req.get("session_id", ""))
                     _emit({"type": "ok", "id": req_id, "messages": memory_mgr.get_conversation_history(sid)})
+                elif cmd == "session_add_message":
+                    sid = str(req.get("session_id", ""))
+                    role = str(req.get("role", "user"))
+                    content = str(req.get("content", ""))
+                    saved_msg = memory_mgr.add_message(
+                        sid,
+                        role,
+                        content,
+                        enhanced_prompt=req.get("enhanced_prompt"),
+                        token_count=int(req.get("token_count", 0)),
+                    )
+                    if role == "user":
+                        memory_mgr.extract_and_store_from_message(content, session_id=sid)
+                    _emit({"type": "ok", "id": req_id, "message": saved_msg})
                 elif cmd == "session_delete":
                     sid = str(req.get("session_id", ""))
                     memory_mgr.short_term.clear_session(sid)
                     _emit({"type": "ok", "id": req_id, "deleted": db.sessions.delete(sid)})
+                elif cmd == "settings_get_all":
+                    _emit({"type": "ok", "id": req_id, "settings": db.settings.list_all(), "config": cfg})
+                elif cmd == "settings_set":
+                    key = str(req.get("key", ""))
+                    val = str(req.get("value", ""))
+                    row = db.settings.set(key, val)
+                    _emit({"type": "ok", "id": req_id, "setting": row})
                 elif cmd == "rag_ingest":
                     res = rag_pipeline.ingest_file(str(req.get("file_path", "")))
                     _emit({"type": "ok", "id": req_id, "document": asdict(res)})

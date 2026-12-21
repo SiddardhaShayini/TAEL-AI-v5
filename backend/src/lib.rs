@@ -41,6 +41,13 @@ pub fn run() {
             commands::rag::rag_search,
             commands::rag::rag_list_documents,
             commands::rag::rag_delete_document,
+            commands::session::session_create,
+            commands::session::session_list,
+            commands::session::session_messages,
+            commands::session::session_add_message,
+            commands::session::session_delete,
+            commands::session::settings_get_all,
+            commands::session::settings_set,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {

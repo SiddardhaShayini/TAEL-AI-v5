@@ -1,0 +1,200 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  ChatMessage,
+  ChatSession,
+  DocumentItem,
+  HardwareSnapshot,
+  LocalModelInfo,
+  MemoryItem,
+  MemorySettings,
+  ModelHealth,
+  ModelStatistics,
+  PromptDraft,
+  RagHit,
+} from "@/types/tael";
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+async function safeInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isTauriRuntime()) {
+    throw new Error("Tauri desktop runtime is not active in browser preview.");
+  }
+  return invoke<T>(cmd, args);
+}
+
+export const taelIpc = {
+  // Sessions
+  listSessions: async (): Promise<ChatSession[]> => {
+    const res = await safeInvoke<{ sessions: ChatSession[] }>("session_list");
+    return res.sessions ?? [];
+  },
+  createSession: async (title = "New Chat", modelId?: string): Promise<ChatSession> => {
+    const res = await safeInvoke<{ session: ChatSession }>("session_create", {
+      title,
+      modelId: modelId ?? null,
+    });
+    return res.session;
+  },
+  getSessionMessages: async (sessionId: string): Promise<ChatMessage[]> => {
+    const res = await safeInvoke<{ messages: ChatMessage[] }>("session_messages", {
+      sessionId,
+    });
+    return res.messages ?? [];
+  },
+  addSessionMessage: async (
+    sessionId: string,
+    role: ChatMessage["role"],
+    content: string,
+    enhancedPrompt?: string
+  ): Promise<void> => {
+    await safeInvoke("session_add_message", {
+      sessionId,
+      role,
+      content,
+      enhancedPrompt: enhancedPrompt ?? null,
+    });
+  },
+  deleteSession: async (sessionId: string): Promise<void> => {
+    await safeInvoke("session_delete", { sessionId });
+  },
+
+  // Prompt Enhancement & Model Inference
+  enhancePrompt: async (prompt: string): Promise<PromptDraft> => {
+    const res = await safeInvoke<{ draft: PromptDraft }>("ai_enhance_prompt", {
+      prompt,
+      useModel: false,
+    });
+    return res.draft;
+  },
+  resolvePrompt: async (
+    draftId: string,
+    action: "approve" | "edit" | "skip",
+    editedPrompt?: string
+  ): Promise<string> => {
+    const res = await safeInvoke<{ final_prompt: string }>("ai_resolve_prompt", {
+      draftId,
+      action,
+      editedPrompt: editedPrompt ?? null,
+    });
+    return res.final_prompt;
+  },
+  streamChat: async (params: {
+    prompt: string;
+    sessionId?: string;
+    useRag?: boolean;
+    adaptiveEnabled?: boolean;
+    temperature?: number;
+    topP?: number;
+    maxTokens?: number;
+  }): Promise<string> => {
+    return safeInvoke<string>("model_stream", {
+      prompt: params.prompt,
+      sessionId: params.sessionId ?? null,
+      useContextBuilder: true,
+      useRag: params.useRag ?? false,
+      adaptiveEnabled: params.adaptiveEnabled ?? true,
+      temperature: params.temperature ?? null,
+      topP: params.topP ?? null,
+      maxTokens: params.maxTokens ?? null,
+    });
+  },
+  cancelGeneration: async (): Promise<void> => {
+    await safeInvoke("model_cancel");
+  },
+
+  // Models
+  listModels: async (): Promise<LocalModelInfo[]> => {
+    return safeInvoke<LocalModelInfo[]>("model_list");
+  },
+  loadModel: async (modelPath?: string): Promise<ModelHealth> => {
+    const res = await safeInvoke<{ health: ModelHealth }>("model_load", {
+      modelPath: modelPath ?? null,
+    });
+    return res.health;
+  },
+  unloadModel: async (): Promise<ModelHealth> => {
+    const res = await safeInvoke<{ health: ModelHealth }>("model_unload");
+    return res.health;
+  },
+  getModelHealth: async (): Promise<ModelHealth> => {
+    const res = await safeInvoke<{ health: ModelHealth }>("model_health");
+    return res.health;
+  },
+
+  // Memory
+  getMemorySettings: async (): Promise<MemorySettings> => {
+    const res = await safeInvoke<{ settings: MemorySettings }>("memory_get_settings");
+    return res.settings;
+  },
+  setMemorySettings: async (settings: Partial<MemorySettings>): Promise<MemorySettings> => {
+    const res = await safeInvoke<{ settings: MemorySettings }>("memory_set_settings", {
+      rememberChats: settings.remember_chats ?? null,
+      rememberPersonalInfo: settings.remember_personal_info ?? null,
+      rememberLongTerm: settings.remember_long_term ?? null,
+    });
+    return res.settings;
+  },
+  listMemories: async (): Promise<MemoryItem[]> => {
+    const res = await safeInvoke<{ memories: MemoryItem[] }>("memory_list", {
+      category: null,
+    });
+    return res.memories ?? [];
+  },
+  addMemory: async (category: MemoryItem["category"], content: string): Promise<boolean> => {
+    const res = await safeInvoke<{ stored: boolean }>("memory_add", {
+      category,
+      content,
+      sessionId: null,
+    });
+    return Boolean(res.stored);
+  },
+  updateMemory: async (memoryId: string, content: string): Promise<void> => {
+    await safeInvoke("memory_update", { memoryId, content, category: null });
+  },
+  deleteMemory: async (memoryId: string): Promise<void> => {
+    await safeInvoke("memory_delete", { memoryId });
+  },
+
+  // Documents & RAG
+  listDocuments: async (): Promise<DocumentItem[]> => {
+    const res = await safeInvoke<{ documents: DocumentItem[] }>("rag_list_documents");
+    return res.documents ?? [];
+  },
+  ingestDocument: async (filePath: string): Promise<void> => {
+    await safeInvoke("rag_ingest", { filePath });
+  },
+  deleteDocument: async (documentId: string): Promise<void> => {
+    await safeInvoke("rag_delete_document", { documentId });
+  },
+  searchRag: async (query: string, topK = 4): Promise<RagHit[]> => {
+    const res = await safeInvoke<{ hits: RagHit[] }>("rag_search", { query, topK });
+    return res.hits ?? [];
+  },
+
+  // Settings & Hardware
+  getAllSettings: async (): Promise<{
+    settings: Array<{ key: string; value: string }>;
+    config: Record<string, unknown>;
+  }> => {
+    return safeInvoke("settings_get_all");
+  },
+  setSetting: async (key: string, value: string): Promise<void> => {
+    await safeInvoke("settings_set", { key, value });
+  },
+  getHardwareStatus: async (): Promise<{ snapshot: HardwareSnapshot }> => {
+    return safeInvoke("hardware_status");
+  },
+
+  // Event Listeners
+  onToken: (cb: (token: string) => void): Promise<UnlistenFn> =>
+    listen<{ token: string }>("llm://token", (e) => cb(e.payload.token)),
+  onDone: (cb: (stats?: ModelStatistics) => void): Promise<UnlistenFn> =>
+    listen<{ statistics?: ModelStatistics }>("llm://done", (e) => cb(e.payload.statistics)),
+  onError: (cb: (err: string) => void): Promise<UnlistenFn> =>
+    listen<{ error: string }>("llm://error", (e) => cb(e.payload.error)),
+  onHardware: (cb: (snapshot: HardwareSnapshot) => void): Promise<UnlistenFn> =>
+    listen<{ snapshot: HardwareSnapshot }>("hardware://telemetry", (e) => cb(e.payload.snapshot)),
+};
