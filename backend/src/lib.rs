@@ -33,6 +33,7 @@ pub fn run() {
             commands::model::ai_resolve_prompt,
             commands::model::ai_detect_params,
             commands::model::hardware_status,
+            commands::model::pick_gguf_file,
             commands::memory::memory_get_settings,
             commands::memory::memory_set_settings,
             commands::memory::memory_list,

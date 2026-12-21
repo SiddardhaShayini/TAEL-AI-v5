@@ -251,3 +251,15 @@ pub async fn hardware_status(
 ) -> Result<Value, String> {
     run_worker_cmd(app, runtime, "hardware_status", json!({}), Duration::from_secs(5)).await
 }
+
+/// Open a native OS file picker for selecting any local .gguf model file.
+#[tauri::command]
+pub async fn pick_gguf_file() -> Result<Option<String>, String> {
+    let file = rfd::AsyncFileDialog::new()
+        .set_title("Select a local GGUF model file")
+        .add_filter("GGUF Model", &["gguf"])
+        .pick_file()
+        .await;
+
+    Ok(file.map(|f| f.path().to_string_lossy().to_string()))
+}

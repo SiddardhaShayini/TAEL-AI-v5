@@ -125,6 +125,9 @@ export const taelIpc = {
     const res = await safeInvoke<{ health: ModelHealth }>("model_health");
     return res.health;
   },
+  pickGgufFile: async (): Promise<string | null> => {
+    return safeInvoke<string | null>("pick_gguf_file");
+  },
 
   // Memory
   getMemorySettings: async (): Promise<MemorySettings> => {

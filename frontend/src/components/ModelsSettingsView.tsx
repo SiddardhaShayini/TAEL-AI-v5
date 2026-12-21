@@ -1,5 +1,6 @@
-import { Cpu, RefreshCw } from "lucide-react";
+import { Cpu, FolderOpen, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { taelIpc } from "@/lib/ipc";
 import type { AdaptiveSettings, LocalModelInfo, ModelHealth } from "@/types/tael";
 
 interface ModelsViewProps {
@@ -30,10 +31,25 @@ export function ModelsView({
               Only one model is loaded at a time to protect 8 GB RAM.
             </p>
           </div>
-          <Button size="sm" variant="outline" onClick={onRefreshModels} disabled={busy}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                void taelIpc.pickGgufFile().then((picked) => {
+                  if (picked) onLoadModel(picked);
+                });
+              }}
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              Browse GGUF...
+            </Button>
+            <Button size="sm" variant="outline" onClick={onRefreshModels} disabled={busy}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </Button>
+          </div>
         </div>
 
         <div className="rounded-md border border-border p-4 text-xs">

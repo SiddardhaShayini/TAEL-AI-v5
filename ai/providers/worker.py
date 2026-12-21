@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import json
+from pathlib import Path
 import sys
 import threading
 from typing import Any, Dict
@@ -21,7 +22,7 @@ from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
 from ai.rag import RagPipeline
 from config import load_config
-from config.config_loader import DATA_ROOT
+from config.config_loader import DATA_ROOT, PROJECT_ROOT
 from database import DatabaseManager
 
 _EMIT_LOCK = threading.Lock()
@@ -108,8 +109,14 @@ def main() -> int:
 
             try:
                 if cmd == "load":
-                    model_path = str(req.get("model_path") or cfg["model"]["default_file"])
-                    provider.load(model_path, cfg)
+                    raw_path = str(req.get("model_path") or cfg["model"]["default_file"])
+                    candidate = Path(raw_path)
+                    if not candidate.is_absolute():
+                        if (DATA_ROOT / candidate).is_file():
+                            candidate = DATA_ROOT / candidate
+                        elif (PROJECT_ROOT / candidate).is_file():
+                            candidate = PROJECT_ROOT / candidate
+                    provider.load(str(candidate), cfg)
                     _emit({"type": "ok", "id": req_id, "health": provider.health(), "statistics": provider.statistics()})
                 elif cmd == "enhance_prompt":
                     raw_prompt = str(req.get("prompt", ""))

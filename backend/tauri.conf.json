@@ -41,6 +41,11 @@
     "resources": {
       "../ai/*.py": "ai/",
       "../ai/embeddings/*.py": "ai/embeddings/",
+      "../ai/embeddings/models/bge-small-en-v1.5/config.json": "ai/embeddings/models/bge-small-en-v1.5/config.json",
+      "../ai/embeddings/models/bge-small-en-v1.5/tokenizer.json": "ai/embeddings/models/bge-small-en-v1.5/tokenizer.json",
+      "../ai/embeddings/models/bge-small-en-v1.5/tokenizer_config.json": "ai/embeddings/models/bge-small-en-v1.5/tokenizer_config.json",
+      "../ai/embeddings/models/bge-small-en-v1.5/special_tokens_map.json": "ai/embeddings/models/bge-small-en-v1.5/special_tokens_map.json",
+      "../ai/embeddings/models/bge-small-en-v1.5/onnx/model.onnx": "ai/embeddings/models/bge-small-en-v1.5/onnx/model.onnx",
       "../ai/enhancement/*.py": "ai/enhancement/",
       "../ai/hardware/*.py": "ai/hardware/",
       "../ai/inference/*.py": "ai/inference/",
