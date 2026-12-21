@@ -49,13 +49,20 @@ export const taelIpc = {
     role: ChatMessage["role"],
     content: string,
     enhancedPrompt?: string
-  ): Promise<void> => {
-    await safeInvoke("session_add_message", {
-      sessionId,
-      role,
-      content,
-      enhancedPrompt: enhancedPrompt ?? null,
-    });
+  ): Promise<{ message: ChatMessage; extracted_memories: MemoryItem[] }> => {
+    const res = await safeInvoke<{ message: ChatMessage; extracted_memories?: MemoryItem[] }>(
+      "session_add_message",
+      {
+        sessionId,
+        role,
+        content,
+        enhancedPrompt: enhancedPrompt ?? null,
+      }
+    );
+    return {
+      message: res.message,
+      extracted_memories: res.extracted_memories ?? [],
+    };
   },
   deleteSession: async (sessionId: string): Promise<void> => {
     await safeInvoke("session_delete", { sessionId });

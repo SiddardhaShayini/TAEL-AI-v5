@@ -12,6 +12,7 @@ from database.repositories import (
     DocumentsRepository,
     EmbeddingsRepository,
     MemoriesRepository,
+    MemoryEmbeddingsRepository,
     MessagesRepository,
     ModelsRepository,
     PromptHistoryRepository,
@@ -36,6 +37,7 @@ class DatabaseManager:
         self.sessions = SessionsRepository(self.conn)
         self.messages = MessagesRepository(self.conn)
         self.memories = MemoriesRepository(self.conn)
+        self.memory_embeddings = MemoryEmbeddingsRepository(self.conn)
         self.documents = DocumentsRepository(self.conn)
         self.embeddings = EmbeddingsRepository(self.conn)
         self.tools_permissions = ToolsPermissionsRepository(self.conn)

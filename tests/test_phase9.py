@@ -32,7 +32,7 @@ class TestPhase9ReleaseReadiness(unittest.TestCase):
                 self.assertTrue(log_path.parent.is_dir())
 
                 with DatabaseManager(tmp_path / "database" / "tael.db") as db:
-                    self.assertEqual(db.current_version(), 1)
+                    self.assertGreaterEqual(db.current_version(), 2)
                     user = db.users.ensure_default_user()
                     self.assertEqual(user["id"], "default")
             finally:

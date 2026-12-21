@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, FileSearch, Paperclip, Send, Sparkles, Square, X } from "lucide-react";
+import { BookmarkPlus, Check, FileSearch, Paperclip, Send, Sparkles, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarkdownMessage } from "@/components/MarkdownMessage";
-import type { ChatMessage, ModelHealth, PromptDraft } from "@/types/tael";
+import type { ChatMessage, MemoryItem, ModelHealth, PromptDraft } from "@/types/tael";
 
 interface ChatViewProps {
   messages: ChatMessage[];
@@ -18,6 +18,7 @@ interface ChatViewProps {
   onUploadFileInChat: () => Promise<string | null>;
   onSubmitRawPrompt: (raw: string) => void;
   onResolveDraft: (action: "approve" | "edit" | "skip", edited?: string) => void;
+  onSaveToMemory: (category: MemoryItem["category"], content: string) => void;
   onStopGeneration: () => void;
   onLoadDefaultModel: () => void;
 }
@@ -36,6 +37,7 @@ export function ChatView({
   onUploadFileInChat,
   onSubmitRawPrompt,
   onResolveDraft,
+  onSaveToMemory,
   onStopGeneration,
   onLoadDefaultModel,
 }: ChatViewProps) {
@@ -102,6 +104,17 @@ export function ChatView({
                 ) : (
                   <MarkdownMessage content={msg.content} />
                 )}
+                <div className="mt-1.5 flex items-center justify-end gap-1.5 opacity-70 hover:opacity-100">
+                  <button
+                    type="button"
+                    onClick={() => onSaveToMemory("long_term", msg.content.slice(0, 220))}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] hover:bg-secondary/60"
+                    title="Save this message to Long-Term Memory"
+                  >
+                    <BookmarkPlus className="h-3 w-3" />
+                    Remember
+                  </button>
+                </div>
               </div>
             ))}
 
