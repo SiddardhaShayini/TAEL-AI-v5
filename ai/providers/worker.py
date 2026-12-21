@@ -19,6 +19,7 @@ from ai.logging_config import setup_logging
 from ai.memory import MemoryManager
 from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
+from ai.rag import RagPipeline
 from config import load_config
 from database import DatabaseManager
 
@@ -43,6 +44,7 @@ def main() -> int:
 
     def _on_hw_emergency(snapshot: HardwareSnapshot, policy: DegradationPolicy) -> None:
         provider.cancel()
+        rag_pipeline.unload_embedder()
         _emit(
             {
                 "type": "hardware_warning",
@@ -57,6 +59,7 @@ def main() -> int:
         on_sample=_on_hw_sample,
         on_emergency=_on_hw_emergency,
     )
+    rag_pipeline = RagPipeline(db, cfg, hardware_monitor=hw_monitor)
     engine = AIEngine(cfg, hardware_monitor=hw_monitor)
     drafts: Dict[str, EnhancedPromptDraft] = {}
     gen_thread: threading.Thread | None = None
@@ -80,9 +83,11 @@ def main() -> int:
             prepared = engine.prepare_prompt(
                 prompt,
                 memories=params_dict.get("memories"),
-                rag_chunks=params_dict.get("rag_chunks") or (),
+                rag_chunks=params_dict.get("rag_chunks"),
                 history=params_dict.get("history"),
                 memory_manager=memory_mgr,
+                rag_pipeline=rag_pipeline,
+                use_rag=bool(params_dict.get("use_rag", False)),
                 session_id=params_dict.get("session_id"),
                 adaptive_enabled=params_dict.get("adaptive_enabled"),
             )
@@ -227,6 +232,23 @@ def main() -> int:
                     sid = str(req.get("session_id", ""))
                     memory_mgr.short_term.clear_session(sid)
                     _emit({"type": "ok", "id": req_id, "deleted": db.sessions.delete(sid)})
+                elif cmd == "rag_ingest":
+                    res = rag_pipeline.ingest_file(str(req.get("file_path", "")))
+                    _emit({"type": "ok", "id": req_id, "document": asdict(res)})
+                elif cmd == "rag_search":
+                    hits = rag_pipeline.retrieve(
+                        str(req.get("query", "")),
+                        top_k=req.get("top_k"),
+                    )
+                    _emit({"type": "ok", "id": req_id, "hits": hits})
+                elif cmd == "rag_list_documents":
+                    _emit({"type": "ok", "id": req_id, "documents": db.documents.list_all()})
+                elif cmd == "rag_delete_document":
+                    did = str(req.get("document_id", ""))
+                    _emit({"type": "ok", "id": req_id, "deleted": db.documents.delete(did)})
+                elif cmd == "rag_unload_embedder":
+                    rag_pipeline.unload_embedder()
+                    _emit({"type": "ok", "id": req_id, "unloaded": True})
                 elif cmd == "stream":
                     if gen_thread is not None and gen_thread.is_alive():
                         _emit({"type": "error", "id": req_id, "error": "Generation already in progress"})
@@ -252,6 +274,7 @@ def main() -> int:
                 elif cmd == "shutdown":
                     hw_monitor.stop()
                     memory_mgr.close_session_cleanup()
+                    rag_pipeline.unload_embedder()
                     provider.unload()
                     _emit({"type": "ok", "id": req_id, "shutdown": True})
                     break
@@ -262,6 +285,7 @@ def main() -> int:
     finally:
         hw_monitor.stop()
         memory_mgr.close_session_cleanup()
+        rag_pipeline.unload_embedder()
         provider.unload()
         db.close()
 

@@ -9,6 +9,7 @@ from ai.enhancement import EnhancedPromptDraft, PromptEnhancer, ReviewAction
 from ai.hardware import HardwareMonitor
 from ai.inference import BuiltContext, ContextBuilder
 from ai.memory import MemoryManager
+from ai.rag import RagPipeline
 from ai.parameters import AdaptiveParameterEngine, AdaptiveResult
 from ai.prompts import TAEL_SYSTEM_PROMPT
 from ai.providers.base import IModelProvider
@@ -85,9 +86,11 @@ class AIEngine:
         approved_prompt: str,
         *,
         memories: Optional[Sequence[str]] = None,
-        rag_chunks: Sequence[str] = (),
+        rag_chunks: Optional[Sequence[str]] = None,
         history: Optional[Sequence[Dict[str, str]]] = None,
         memory_manager: Optional[MemoryManager] = None,
+        rag_pipeline: Optional[RagPipeline] = None,
+        use_rag: bool = False,
         session_id: Optional[str] = None,
         adaptive_enabled: Optional[bool] = None,
         manual_overrides: Optional[Dict[str, Any]] = None,
@@ -99,6 +102,15 @@ class AIEngine:
             else (
                 memory_manager.retrieve_relevant_memories(approved_prompt)
                 if memory_manager is not None
+                else ()
+            )
+        )
+        resolved_rag: Sequence[str] = (
+            rag_chunks
+            if rag_chunks is not None
+            else (
+                rag_pipeline.retrieve_texts(approved_prompt)
+                if (use_rag and rag_pipeline is not None)
                 else ()
             )
         )
@@ -119,7 +131,7 @@ class AIEngine:
         params = self.adaptive.resolve(
             approved_prompt,
             self.config,
-            has_rag_context=bool(rag_chunks),
+            has_rag_context=bool(resolved_rag),
             adaptive_enabled=adaptive_enabled,
             manual_overrides=manual_overrides,
             hardware_caps=effective_caps,
@@ -128,7 +140,7 @@ class AIEngine:
             approved_prompt,
             system_prompt=TAEL_SYSTEM_PROMPT,
             memories=resolved_memories,
-            rag_chunks=rag_chunks,
+            rag_chunks=resolved_rag,
             history=resolved_history,
             context_length=params.config.context_length,
             reserved_output_tokens=params.config.max_tokens,

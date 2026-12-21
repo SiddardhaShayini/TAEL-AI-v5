@@ -37,6 +37,10 @@ pub fn run() {
             commands::memory::memory_add,
             commands::memory::memory_update,
             commands::memory::memory_delete,
+            commands::rag::rag_ingest,
+            commands::rag::rag_search,
+            commands::rag::rag_list_documents,
+            commands::rag::rag_delete_document,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {
