@@ -31,6 +31,12 @@ pub fn run() {
             commands::model::ai_resolve_prompt,
             commands::model::ai_detect_params,
             commands::model::hardware_status,
+            commands::memory::memory_get_settings,
+            commands::memory::memory_set_settings,
+            commands::memory::memory_list,
+            commands::memory::memory_add,
+            commands::memory::memory_update,
+            commands::memory::memory_delete,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {

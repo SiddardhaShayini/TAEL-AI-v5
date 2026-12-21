@@ -1,4 +1,4 @@
-"""JSON-lines worker process bridging Rust Tauri IPC to LlamaCppProvider, AIEngine & HardwareMonitor.
+"""JSON-lines worker process bridging Rust Tauri IPC to LlamaCppProvider, AIEngine, HardwareMonitor & MemoryManager.
 
 Runs as a single child process managed by Tauri's lifecycle hooks and exits
 immediately on `shutdown` or EOF so zero residual processes remain.
@@ -16,6 +16,7 @@ from ai.engine import AIEngine
 from ai.enhancement import EnhancedPromptDraft
 from ai.hardware import DegradationPolicy, HardwareMonitor, HardwareSnapshot
 from ai.logging_config import setup_logging
+from ai.memory import MemoryManager
 from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
 from config import load_config
@@ -34,6 +35,8 @@ def main() -> int:
     cfg = load_config()
     setup_logging(cfg)
     provider = LlamaCppProvider()
+    db = DatabaseManager(cfg["paths"]["database"])
+    memory_mgr = MemoryManager(db, cfg)
 
     def _on_hw_sample(snapshot: HardwareSnapshot, policy: DegradationPolicy) -> None:
         _emit({"type": "hardware", "snapshot": snapshot.to_dict(), "policy": policy.to_dict()})
@@ -61,8 +64,8 @@ def main() -> int:
 
     def _record_stats(stats: Dict[str, Any], params_dict: Dict[str, Any]) -> None:
         try:
-            with DatabaseManager(cfg["paths"]["database"]) as db:
-                db.statistics.record(
+            with DatabaseManager(cfg["paths"]["database"]) as stats_db:
+                stats_db.statistics.record(
                     tokens_generated=int(stats.get("tokens_generated", 0)),
                     tokens_per_second=float(stats.get("tokens_per_second", 0.0)),
                     peak_ram_mb=float(stats.get("peak_ram_mb", 0.0)),
@@ -76,9 +79,11 @@ def main() -> int:
         if params_dict.get("use_context_builder"):
             prepared = engine.prepare_prompt(
                 prompt,
-                memories=params_dict.get("memories") or (),
+                memories=params_dict.get("memories"),
                 rag_chunks=params_dict.get("rag_chunks") or (),
-                history=params_dict.get("history") or (),
+                history=params_dict.get("history"),
+                memory_manager=memory_mgr,
+                session_id=params_dict.get("session_id"),
                 adaptive_enabled=params_dict.get("adaptive_enabled"),
             )
             final_prompt = prepared.context.rendered_prompt
@@ -141,13 +146,12 @@ def main() -> int:
                     if draft is None:
                         _emit({"type": "error", "id": req_id, "error": f"Unknown draft_id: {draft_id}"})
                         continue
-                    with DatabaseManager(cfg["paths"]["database"]) as db:
-                        final_prompt = engine.resolve_draft(
-                            draft,
-                            action,  # type: ignore[arg-type]
-                            edited_prompt=edited_prompt,
-                            db=db,
-                        )
+                    final_prompt = engine.resolve_draft(
+                        draft,
+                        action,  # type: ignore[arg-type]
+                        edited_prompt=edited_prompt,
+                        db=db,
+                    )
                     _emit({"type": "ok", "id": req_id, "final_prompt": final_prompt, "status": draft.status})
                 elif cmd == "detect_params":
                     prompt = str(req.get("prompt", ""))
@@ -179,6 +183,50 @@ def main() -> int:
                             "policy": policy.to_dict(),
                         }
                     )
+                elif cmd == "memory_get_settings":
+                    _emit({"type": "ok", "id": req_id, "settings": memory_mgr.get_settings().to_dict()})
+                elif cmd == "memory_set_settings":
+                    updated = memory_mgr.update_settings(
+                        remember_chats=req.get("remember_chats"),
+                        remember_personal_info=req.get("remember_personal_info"),
+                        remember_long_term=req.get("remember_long_term"),
+                    )
+                    _emit({"type": "ok", "id": req_id, "settings": updated.to_dict()})
+                elif cmd == "memory_list":
+                    items = memory_mgr.list_memories(category=req.get("category"))
+                    _emit({"type": "ok", "id": req_id, "memories": items})
+                elif cmd == "memory_add":
+                    saved = memory_mgr.save_memory(
+                        str(req.get("category", "long_term")),
+                        str(req.get("content", "")),
+                        source_session_id=req.get("session_id"),
+                    )
+                    _emit({"type": "ok", "id": req_id, "memory": saved, "stored": saved is not None})
+                elif cmd == "memory_update":
+                    updated_mem = memory_mgr.update_memory(
+                        str(req.get("memory_id", "")),
+                        str(req.get("content", "")),
+                        category=req.get("category"),
+                    )
+                    _emit({"type": "ok", "id": req_id, "memory": updated_mem})
+                elif cmd == "memory_delete":
+                    deleted = memory_mgr.delete_memory(str(req.get("memory_id", "")))
+                    _emit({"type": "ok", "id": req_id, "deleted": deleted})
+                elif cmd == "session_create":
+                    sess = memory_mgr.create_session(
+                        title=str(req.get("title", "New Chat")),
+                        model_id=req.get("model_id"),
+                    )
+                    _emit({"type": "ok", "id": req_id, "session": sess})
+                elif cmd == "session_list":
+                    _emit({"type": "ok", "id": req_id, "sessions": db.sessions.list_by_user(memory_mgr.user_id)})
+                elif cmd == "session_messages":
+                    sid = str(req.get("session_id", ""))
+                    _emit({"type": "ok", "id": req_id, "messages": memory_mgr.get_conversation_history(sid)})
+                elif cmd == "session_delete":
+                    sid = str(req.get("session_id", ""))
+                    memory_mgr.short_term.clear_session(sid)
+                    _emit({"type": "ok", "id": req_id, "deleted": db.sessions.delete(sid)})
                 elif cmd == "stream":
                     if gen_thread is not None and gen_thread.is_alive():
                         _emit({"type": "error", "id": req_id, "error": "Generation already in progress"})
@@ -203,6 +251,7 @@ def main() -> int:
                     _emit({"type": "ok", "id": req_id, "statistics": provider.statistics()})
                 elif cmd == "shutdown":
                     hw_monitor.stop()
+                    memory_mgr.close_session_cleanup()
                     provider.unload()
                     _emit({"type": "ok", "id": req_id, "shutdown": True})
                     break
@@ -212,7 +261,9 @@ def main() -> int:
                 _emit({"type": "error", "id": req_id, "error": str(exc)})
     finally:
         hw_monitor.stop()
+        memory_mgr.close_session_cleanup()
         provider.unload()
+        db.close()
 
     return 0
 

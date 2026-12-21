@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Sequence
 from ai.enhancement import EnhancedPromptDraft, PromptEnhancer, ReviewAction
 from ai.hardware import HardwareMonitor
 from ai.inference import BuiltContext, ContextBuilder
+from ai.memory import MemoryManager
 from ai.parameters import AdaptiveParameterEngine, AdaptiveResult
 from ai.prompts import TAEL_SYSTEM_PROMPT
 from ai.providers.base import IModelProvider
@@ -83,13 +84,34 @@ class AIEngine:
         self,
         approved_prompt: str,
         *,
-        memories: Sequence[str] = (),
+        memories: Optional[Sequence[str]] = None,
         rag_chunks: Sequence[str] = (),
-        history: Sequence[Dict[str, str]] = (),
+        history: Optional[Sequence[Dict[str, str]]] = None,
+        memory_manager: Optional[MemoryManager] = None,
+        session_id: Optional[str] = None,
         adaptive_enabled: Optional[bool] = None,
         manual_overrides: Optional[Dict[str, Any]] = None,
         hardware_caps: Optional[Dict[str, Any]] = None,
     ) -> PreparedInference:
+        resolved_memories: Sequence[str] = (
+            memories
+            if memories is not None
+            else (
+                memory_manager.retrieve_relevant_memories(approved_prompt)
+                if memory_manager is not None
+                else ()
+            )
+        )
+        resolved_history: Sequence[Dict[str, str]] = (
+            history
+            if history is not None
+            else (
+                memory_manager.get_conversation_history(session_id)
+                if (memory_manager is not None and session_id is not None)
+                else ()
+            )
+        )
+
         effective_caps = hardware_caps
         if effective_caps is None and self.hardware_monitor is not None:
             effective_caps = self.hardware_monitor.current_policy().to_hardware_caps()
@@ -105,9 +127,9 @@ class AIEngine:
         context = self.context_builder.build(
             approved_prompt,
             system_prompt=TAEL_SYSTEM_PROMPT,
-            memories=memories,
+            memories=resolved_memories,
             rag_chunks=rag_chunks,
-            history=history,
+            history=resolved_history,
             context_length=params.config.context_length,
             reserved_output_tokens=params.config.max_tokens,
         )
