@@ -81,37 +81,7 @@ def main() -> int:
         except Exception:
             pass
 
-    def _run_stream(req_id: str, prompt: str, params_dict: Dict[str, Any]) -> None:
-        if params_dict.get("use_context_builder"):
-            prepared = engine.prepare_prompt(
-                prompt,
-                memories=params_dict.get("memories"),
-                rag_chunks=params_dict.get("rag_chunks"),
-                history=params_dict.get("history"),
-                memory_manager=memory_mgr,
-                rag_pipeline=rag_pipeline,
-                use_rag=bool(params_dict.get("use_rag", False)),
-                session_id=params_dict.get("session_id"),
-                adaptive_enabled=params_dict.get("adaptive_enabled"),
-            )
-            final_prompt = prepared.context.rendered_prompt
-            params = prepared.parameters.config
-        else:
-            caps = hw_monitor.current_policy().to_hardware_caps()
-            final_prompt = prompt
-            params = GenerationConfig(
-                temperature=float(params_dict.get("temperature", cfg["model"]["temperature"])),
-                top_p=float(params_dict.get("top_p", cfg["model"]["top_p"])),
-                max_tokens=min(int(params_dict.get("max_tokens", cfg["model"]["max_tokens"])), caps["max_tokens"]),
-                context_length=min(
-                    int(params_dict.get("context_length", cfg["model"]["context_length"])),
-                    caps["max_context_length"],
-                ),
-                threads=min(int(params_dict.get("threads", cfg["model"]["threads"])), caps["max_threads"]),
-                batch_size=min(int(params_dict.get("batch_size", cfg["model"]["batch_size"])), caps["max_batch_size"]),
-                stop_sequences=params_dict.get("stop_sequences"),
-            )
-
+    def _run_stream(req_id: str, final_prompt: str, params: GenerationConfig, params_dict: Dict[str, Any]) -> None:
         try:
             for token in provider.iter_tokens(final_prompt, params):
                 _emit({"type": "token", "id": req_id, "token": token})
@@ -279,15 +249,50 @@ def main() -> int:
                         continue
                     prompt = str(req.get("prompt", ""))
                     params_dict = req.get("params") or {}
+                    try:
+                        if params_dict.get("use_context_builder"):
+                            prepared = engine.prepare_prompt(
+                                prompt,
+                                memories=params_dict.get("memories"),
+                                rag_chunks=params_dict.get("rag_chunks"),
+                                history=params_dict.get("history"),
+                                memory_manager=memory_mgr,
+                                rag_pipeline=rag_pipeline,
+                                use_rag=bool(params_dict.get("use_rag", False)),
+                                session_id=params_dict.get("session_id"),
+                                adaptive_enabled=params_dict.get("adaptive_enabled"),
+                            )
+                            final_prompt = prepared.context.rendered_prompt
+                            params = prepared.parameters.config
+                        else:
+                            caps = hw_monitor.current_policy().to_hardware_caps()
+                            final_prompt = prompt
+                            params = GenerationConfig(
+                                temperature=float(params_dict.get("temperature", cfg["model"]["temperature"])),
+                                top_p=float(params_dict.get("top_p", cfg["model"]["top_p"])),
+                                max_tokens=min(int(params_dict.get("max_tokens", cfg["model"]["max_tokens"])), caps["max_tokens"]),
+                                context_length=min(
+                                    int(params_dict.get("context_length", cfg["model"]["context_length"])),
+                                    caps["max_context_length"],
+                                ),
+                                threads=min(int(params_dict.get("threads", cfg["model"]["threads"])), caps["max_threads"]),
+                                batch_size=min(int(params_dict.get("batch_size", cfg["model"]["batch_size"])), caps["max_batch_size"]),
+                                stop_sequences=params_dict.get("stop_sequences"),
+                            )
+                    except Exception as exc:
+                        _emit({"type": "error", "id": req_id, "error": str(exc)})
+                        continue
+
                     gen_thread = threading.Thread(
                         target=_run_stream,
-                        args=(str(req_id), prompt, params_dict),
+                        args=(str(req_id), final_prompt, params, params_dict),
                         daemon=True,
                     )
                     gen_thread.start()
                 elif cmd == "cancel":
                     provider.cancel()
-                    _emit({"type": "ok", "id": req_id, "cancelled": True})
+                    active = gen_thread is not None and gen_thread.is_alive()
+                    _emit({"type": "ok", "id": req_id, "cancelled": True, "active": active})
                 elif cmd == "unload":
                     provider.unload()
                     _emit({"type": "ok", "id": req_id, "health": provider.health()})

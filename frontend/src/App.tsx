@@ -99,6 +99,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    let aborted = false;
     let rafPending = false;
     const unlisteners: Array<() => void> = [];
 
@@ -135,10 +136,15 @@ export default function App() {
       }),
       taelIpc.onHardware((snap) => setHardware(snap)),
     ]).then((fns) => {
-      unlisteners.push(...fns);
+      if (aborted) {
+        fns.forEach((fn) => fn());
+      } else {
+        unlisteners.push(...fns);
+      }
     });
 
     return () => {
+      aborted = true;
       unlisteners.forEach((fn) => fn());
     };
   }, []);
@@ -276,7 +282,11 @@ export default function App() {
               onToggleRag={setUseRag}
               onSubmitRawPrompt={(raw) => void handleSubmitRawPrompt(raw)}
               onResolveDraft={(action, edited) => void handleResolveDraft(action, edited)}
-              onStopGeneration={() => void taelIpc.cancelGeneration()}
+              onStopGeneration={() => {
+                void taelIpc.cancelGeneration().finally(() => {
+                  setIsGenerating(false);
+                });
+              }}
               onLoadDefaultModel={() => void handleLoadModel()}
             />
           )}
