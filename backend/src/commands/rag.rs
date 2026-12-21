@@ -77,3 +77,21 @@ pub async fn rag_delete_document(
     )
     .await
 }
+
+/// Open a native OS file picker dialog for selecting a local document or image.
+#[tauri::command]
+pub async fn pick_document_file() -> Result<Option<String>, String> {
+    let file = rfd::AsyncFileDialog::new()
+        .set_title("Select a local document for TAEL RAG")
+        .add_filter(
+            "Documents & Images",
+            &[
+                "pdf", "txt", "md", "markdown", "py", "json", "toml", "csv", "png", "jpg", "jpeg",
+                "bmp", "tiff", "webp",
+            ],
+        )
+        .pick_file()
+        .await;
+
+    Ok(file.map(|f| f.path().to_string_lossy().to_string()))
+}

@@ -59,9 +59,15 @@ class ContextBuilder:
         sys_block = system_prompt.strip()
         sys_tokens = self._count_tokens(sys_block)
 
-        # 2. Approved User Prompt (always included; clip only if larger than remaining budget)
+        # 2. Approved User Prompt (always included; clip if larger than remaining budget)
         clean_user = user_prompt.strip()
+        max_user_budget = max(32, budget - sys_tokens)
         user_tokens = self._count_tokens(clean_user)
+        if user_tokens > max_user_budget and clean_user:
+            # Approximate ~4 chars/token to clip cleanly within budget
+            max_chars = max(32, (max_user_budget - 2) * 4)
+            clean_user = clean_user[:max_chars].rstrip()
+            user_tokens = self._count_tokens(clean_user)
         remaining = max(0, budget - sys_tokens - user_tokens)
 
         # 3. Active Memories (bounded)

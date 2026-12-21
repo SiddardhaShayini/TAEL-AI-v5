@@ -30,14 +30,19 @@ class TestHardwareAwareness(unittest.TestCase):
         self.assertFalse(normal.abort_generation)
         self.assertIsNone(normal.warning_message)
 
-        # Constrained (1536 - 2560 MB free)
+        # Constrained (1536 - 2560 MB free) vs tighter constrained (1228 - 1536 MB free)
         constrained = evaluate_degradation(2000.0, cfg)
         self.assertEqual(constrained.tier, "constrained")
         self.assertEqual(constrained.max_context_length, 2048)
         self.assertEqual(constrained.max_batch_size, 128)
+        self.assertEqual(constrained.max_tokens, 1024)
         self.assertFalse(constrained.pause_rag_indexing)
         self.assertFalse(constrained.abort_generation)
         self.assertIsNotNone(constrained.warning_message)
+
+        tight_constrained = evaluate_degradation(1400.0, cfg)
+        self.assertEqual(tight_constrained.tier, "constrained")
+        self.assertEqual(tight_constrained.max_tokens, 768)
 
         # Critical (< 1228 MB free)
         critical = evaluate_degradation(1000.0, cfg)

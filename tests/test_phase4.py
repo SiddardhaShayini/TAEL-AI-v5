@@ -50,7 +50,7 @@ class TestPhase4AIEngine(unittest.TestCase):
         engine = AIEngine(load_config(user_path=None))
         draft = engine.create_enhancement_draft("fix my bug")
         self.assertEqual(draft.status, "pending_review")
-        self.assertIn("Task:", draft.enhanced_prompt)
+        self.assertIn("root cause", draft.enhanced_prompt.lower())
 
         # Must block dispatch before human verification
         with self.assertRaises(PromptNotVerifiedError):
@@ -97,17 +97,18 @@ class TestPhase4AIEngine(unittest.TestCase):
         self.assertEqual(math_res.task_type, "math_logic")
         self.assertAlmostEqual(math_res.config.temperature, 0.1)
         self.assertAlmostEqual(math_res.config.top_p, 0.85)
-        self.assertEqual(math_res.config.max_tokens, 1024)
+        self.assertEqual(math_res.config.max_tokens, 1536)
 
         code_res = adaptive.resolve("Debug this Python traceback in sqlite3", cfg)
         self.assertEqual(code_res.task_type, "programming")
         self.assertAlmostEqual(code_res.config.temperature, 0.2)
         self.assertAlmostEqual(code_res.config.top_p, 0.90)
-        self.assertEqual(code_res.config.max_tokens, 1536)
+        self.assertEqual(code_res.config.max_tokens, 2048)
 
         rag_res = adaptive.resolve("Summarize the document findings", cfg, has_rag_context=True)
         self.assertEqual(rag_res.task_type, "rag_factual")
         self.assertAlmostEqual(rag_res.config.temperature, 0.2)
+        self.assertEqual(rag_res.config.max_tokens, 1536)
 
         creative_res = adaptive.resolve("Write a short sci-fi story about a local AI", cfg)
         self.assertEqual(creative_res.task_type, "creative")
@@ -126,6 +127,37 @@ class TestPhase4AIEngine(unittest.TestCase):
         self.assertEqual(disabled_res.config.context_length, 2048)
         self.assertEqual(disabled_res.config.max_tokens, 512)
         self.assertEqual(disabled_res.config.threads, 2)
+
+    def test_prompt_enhancer_code_example_intent_and_overbudget_clipping(self) -> None:
+        engine = AIEngine(load_config(user_path=None))
+        draft = engine.create_enhancement_draft(
+            "give me small example using python code for RAG and simply explain how flow works"
+        )
+        self.assertNotIn("root cause", draft.enhanced_prompt.lower())
+        self.assertIn("runnable code example", draft.enhanced_prompt.lower())
+
+        # Over-budget single user prompt must be clipped to fit available_input_budget
+        builder = ContextBuilder()
+        huge_prompt = "word " * 500
+        built = builder.build(
+            huge_prompt,
+            system_prompt="You are TAEL.",
+            context_length=256,
+            reserved_output_tokens=64,
+        )
+        self.assertLessEqual(built.total_input_tokens, built.available_input_budget)
+
+        # Duplicate trailing user turn in history is deduplicated
+        prepared = engine.prepare_prompt(
+            "Hello TAEL",
+            history=[
+                {"role": "user", "content": "Earlier"},
+                {"role": "assistant", "content": "Hi"},
+                {"role": "user", "content": "Hello TAEL"},
+            ],
+        )
+        user_turns = [m["content"] for m in prepared.context.messages if m["role"] == "user"]
+        self.assertEqual(user_turns, ["Earlier", "Hello TAEL"])
 
 
 if __name__ == "__main__":

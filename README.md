@@ -28,8 +28,11 @@ It operates 100% offline with **zero** cloud LLM APIs, **zero** background servi
    - `BAAI/bge-small-en-v1.5` ONNX files in `ai/embeddings/models/bge-small-en-v1.5/`
 4. **Run desktop app:**
    ```powershell
-   npm --prefix frontend run tauri dev
+   $env:CARGO_BUILD_JOBS = "2"
+   .\frontend\node_modules\.bin\tauri.cmd dev --config .\backend\tauri.conf.json
    ```
+   *(Or `npm --prefix frontend run tauri dev -- --config ../backend/tauri.conf.json`.)*
+   > **Note on Installed Bundles:** The `.exe`/`.msi` installer bundles the Tauri app, Python AI scripts, and `config/default.toml` (~4 MB). Python 3.12+ (`pip install -r requirements.txt`), Tesseract OCR, and local model weights remain user-installed prerequisites on the target machine.
 
 ## Building the Windows Installer
 ```powershell

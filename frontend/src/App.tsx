@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, AlertTriangle } from "lucide-react";
+import { Activity, AlertTriangle, X } from "lucide-react";
 import { ChatView } from "@/components/ChatView";
 import { DocumentsView } from "@/components/DocumentsView";
 import { MemoryView } from "@/components/MemoryView";
@@ -48,6 +48,7 @@ export default function App() {
   const [modelBusy, setModelBusy] = useState(false);
   const [lastStats, setLastStats] = useState<ModelStatistics | null>(null);
   const [hardware, setHardware] = useState<HardwareSnapshot | null>(null);
+  const [appError, setAppError] = useState<string | null>(null);
   const [tomlConfig, setTomlConfig] = useState<Record<string, unknown> | null>(null);
   const [adaptiveSettings, setAdaptiveSettings] = useState<AdaptiveSettings>({
     adaptiveEnabled: true,
@@ -58,6 +59,8 @@ export default function App() {
   });
 
   const streamBufferRef = useRef("");
+  const streamingSessionIdRef = useRef<string | null>(null);
+  const sessionLoadSeqRef = useRef(0);
   const activeSessionRef = useRef<string | null>(null);
   activeSessionRef.current = activeSessionId;
 
@@ -104,8 +107,12 @@ export default function App() {
     const unlisteners: Array<() => void> = [];
 
     void Promise.all([
-      taelIpc.onToken((tok) => {
-        streamBufferRef.current += tok;
+      taelIpc.onToken((payload) => {
+        streamBufferRef.current += payload.token;
+        const targetSid = payload.session_id ?? streamingSessionIdRef.current;
+        if (targetSid && targetSid !== activeSessionRef.current) {
+          return;
+        }
         if (!rafPending) {
           rafPending = true;
           requestAnimationFrame(() => {
@@ -114,25 +121,34 @@ export default function App() {
           });
         }
       }),
-      taelIpc.onDone((stats) => {
+      taelIpc.onDone((payload) => {
         const finalReply = streamBufferRef.current;
+        const originSid = payload.session_id ?? streamingSessionIdRef.current;
         streamBufferRef.current = "";
+        streamingSessionIdRef.current = null;
         setStreamingText("");
         setIsGenerating(false);
-        if (stats) setLastStats(stats);
+        if (payload.statistics) setLastStats(payload.statistics);
         if (finalReply) {
-          setMessages((prev) => [...prev, { role: "assistant", content: finalReply }]);
-          const sid = activeSessionRef.current;
-          if (sid) {
-            void taelIpc.addSessionMessage(sid, "assistant", finalReply);
+          if (!originSid || originSid === activeSessionRef.current) {
+            setMessages((prev) => [...prev, { role: "assistant", content: finalReply }]);
+          }
+          if (originSid) {
+            void taelIpc.addSessionMessage(originSid, "assistant", finalReply);
           }
         }
       }),
-      taelIpc.onError((err) => {
+      taelIpc.onError((payload) => {
+        const originSid = payload.session_id ?? streamingSessionIdRef.current;
         streamBufferRef.current = "";
+        streamingSessionIdRef.current = null;
         setStreamingText("");
         setIsGenerating(false);
-        setMessages((prev) => [...prev, { role: "assistant", content: `Error: ${err}` }]);
+        if (!originSid || originSid === activeSessionRef.current) {
+          setMessages((prev) => [...prev, { role: "assistant", content: `Error: ${payload.error}` }]);
+        } else {
+          setAppError(`Generation error: ${payload.error}`);
+        }
       }),
       taelIpc.onHardware((snap) => setHardware(snap)),
     ]).then((fns) => {
@@ -160,35 +176,47 @@ export default function App() {
   };
 
   const dispatchPrompt = async (finalPrompt: string, enhanced?: string) => {
-    const sid = isTauriRuntime() ? await ensureActiveSession(finalPrompt) : "preview";
-    setMessages((prev) => [...prev, { role: "user", content: finalPrompt, enhanced_prompt: enhanced }]);
-    if (isTauriRuntime()) {
-      await taelIpc.addSessionMessage(sid, "user", finalPrompt, enhanced);
-      streamBufferRef.current = "";
-      setStreamingText("");
-      setIsGenerating(true);
-      await taelIpc.streamChat({
-        prompt: finalPrompt,
-        sessionId: sid,
-        useRag,
-        adaptiveEnabled: adaptiveSettings.adaptiveEnabled,
-        temperature: adaptiveSettings.temperature,
-        topP: adaptiveSettings.topP,
-        maxTokens: adaptiveSettings.maxTokens,
-      });
+    try {
+      setAppError(null);
+      const sid = isTauriRuntime() ? await ensureActiveSession(finalPrompt) : "preview";
+      setMessages((prev) => [...prev, { role: "user", content: finalPrompt, enhanced_prompt: enhanced }]);
+      if (isTauriRuntime()) {
+        await taelIpc.addSessionMessage(sid, "user", finalPrompt, enhanced);
+        streamBufferRef.current = "";
+        streamingSessionIdRef.current = sid;
+        setStreamingText("");
+        setIsGenerating(true);
+        await taelIpc.streamChat({
+          prompt: finalPrompt,
+          sessionId: sid,
+          useRag,
+          adaptiveEnabled: adaptiveSettings.adaptiveEnabled,
+          temperature: adaptiveSettings.temperature,
+          topP: adaptiveSettings.topP,
+          maxTokens: adaptiveSettings.maxTokens,
+        });
+      }
+    } catch (err) {
+      setIsGenerating(false);
+      setAppError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleSubmitRawPrompt = async (raw: string) => {
-    if (!isTauriRuntime()) {
-      await dispatchPrompt(raw);
-      return;
-    }
-    if (adaptiveSettings.promptEnhancementEnabled) {
-      const draft = await taelIpc.enhancePrompt(raw);
-      setPendingDraft(draft);
-    } else {
-      await dispatchPrompt(raw);
+    try {
+      setAppError(null);
+      if (!isTauriRuntime()) {
+        await dispatchPrompt(raw);
+        return;
+      }
+      if (adaptiveSettings.promptEnhancementEnabled) {
+        const draft = await taelIpc.enhancePrompt(raw);
+        setPendingDraft(draft);
+      } else {
+        await dispatchPrompt(raw);
+      }
+    } catch (err) {
+      setAppError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -208,9 +236,19 @@ export default function App() {
   };
 
   const handleSelectSession = async (sessionId: string) => {
+    const seq = ++sessionLoadSeqRef.current;
     setActiveSessionId(sessionId);
-    const loaded = await taelIpc.getSessionMessages(sessionId);
-    setMessages(loaded);
+    setStreamingText("");
+    try {
+      const loaded = await taelIpc.getSessionMessages(sessionId);
+      if (sessionLoadSeqRef.current === seq) {
+        setMessages(loaded);
+      }
+    } catch (err) {
+      if (sessionLoadSeqRef.current === seq) {
+        setAppError(err instanceof Error ? err.message : String(err));
+      }
+    }
   };
 
   const handleDeleteSession = async (sessionId: string) => {
@@ -223,11 +261,30 @@ export default function App() {
 
   const handleLoadModel = async (filePath?: string) => {
     setModelBusy(true);
+    setAppError(null);
     try {
       const h = await taelIpc.loadModel(filePath);
       setModelHealth(h);
+    } catch (err) {
+      setAppError(err instanceof Error ? err.message : String(err));
     } finally {
       setModelBusy(false);
+    }
+  };
+
+  const handleUploadFileInChat = async (): Promise<string | null> => {
+    setAppError(null);
+    try {
+      const picked = await taelIpc.pickDocumentFile();
+      if (!picked) return null;
+      await taelIpc.ingestDocument(picked);
+      setDocuments(await taelIpc.listDocuments());
+      setUseRag(true);
+      const parts = picked.split(/[/\\]/);
+      return parts[parts.length - 1] || picked;
+    } catch (err) {
+      setAppError(err instanceof Error ? err.message : String(err));
+      return null;
     }
   };
 
@@ -269,6 +326,20 @@ export default function App() {
           </div>
         )}
 
+        {appError && (
+          <div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/70 px-4 py-2 text-xs">
+            <span>{appError}</span>
+            <button
+              type="button"
+              onClick={() => setAppError(null)}
+              className="rounded p-0.5 hover:bg-secondary"
+              title="Dismiss"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="flex-1 overflow-hidden">
           {activeTab === "chat" && (
             <ChatView
@@ -280,6 +351,7 @@ export default function App() {
               pendingDraft={pendingDraft}
               useRag={useRag}
               onToggleRag={setUseRag}
+              onUploadFileInChat={handleUploadFileInChat}
               onSubmitRawPrompt={(raw) => void handleSubmitRawPrompt(raw)}
               onResolveDraft={(action, edited) => void handleResolveDraft(action, edited)}
               onStopGeneration={() => {
@@ -314,6 +386,7 @@ export default function App() {
                 const updated = await taelIpc.setMemorySettings(patch);
                 setMemorySettings(updated);
                 setMemories(await taelIpc.listMemories());
+                setSessions(await taelIpc.listSessions());
               }}
               onAddMemory={async (cat, content) => {
                 const stored = await taelIpc.addMemory(cat, content);

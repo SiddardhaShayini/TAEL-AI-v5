@@ -82,14 +82,15 @@ def main() -> int:
             pass
 
     def _run_stream(req_id: str, final_prompt: str, params: GenerationConfig, params_dict: Dict[str, Any]) -> None:
+        sid = params_dict.get("session_id")
         try:
             for token in provider.iter_tokens(final_prompt, params):
-                _emit({"type": "token", "id": req_id, "token": token})
+                _emit({"type": "token", "id": req_id, "session_id": sid, "token": token})
             stats = provider.statistics()
             _record_stats(stats, params_dict)
-            _emit({"type": "done", "id": req_id, "statistics": stats})
+            _emit({"type": "done", "id": req_id, "session_id": sid, "statistics": stats})
         except Exception as exc:
-            _emit({"type": "error", "id": req_id, "error": str(exc)})
+            _emit({"type": "error", "id": req_id, "session_id": sid, "error": str(exc)})
 
     try:
         for raw_line in sys.stdin:
@@ -197,7 +198,7 @@ def main() -> int:
                     )
                     _emit({"type": "ok", "id": req_id, "session": sess})
                 elif cmd == "session_list":
-                    _emit({"type": "ok", "id": req_id, "sessions": db.sessions.list_by_user(memory_mgr.user_id)})
+                    _emit({"type": "ok", "id": req_id, "sessions": memory_mgr.list_sessions()})
                 elif cmd == "session_messages":
                     sid = str(req.get("session_id", ""))
                     _emit({"type": "ok", "id": req_id, "messages": memory_mgr.get_conversation_history(sid)})
@@ -217,8 +218,7 @@ def main() -> int:
                     _emit({"type": "ok", "id": req_id, "message": saved_msg})
                 elif cmd == "session_delete":
                     sid = str(req.get("session_id", ""))
-                    memory_mgr.short_term.clear_session(sid)
-                    _emit({"type": "ok", "id": req_id, "deleted": db.sessions.delete(sid)})
+                    _emit({"type": "ok", "id": req_id, "deleted": memory_mgr.delete_session(sid)})
                 elif cmd == "settings_get_all":
                     _emit({"type": "ok", "id": req_id, "settings": db.settings.list_all(), "config": cfg})
                 elif cmd == "settings_set":
@@ -251,6 +251,12 @@ def main() -> int:
                     params_dict = req.get("params") or {}
                     try:
                         if params_dict.get("use_context_builder"):
+                            manual_overrides: Dict[str, Any] = {}
+                            if params_dict.get("adaptive_enabled") is False:
+                                for key in ("temperature", "top_p", "max_tokens"):
+                                    if params_dict.get(key) is not None:
+                                        manual_overrides[key] = params_dict[key]
+
                             prepared = engine.prepare_prompt(
                                 prompt,
                                 memories=params_dict.get("memories"),
@@ -261,9 +267,12 @@ def main() -> int:
                                 use_rag=bool(params_dict.get("use_rag", False)),
                                 session_id=params_dict.get("session_id"),
                                 adaptive_enabled=params_dict.get("adaptive_enabled"),
+                                manual_overrides=manual_overrides or None,
                             )
                             final_prompt = prepared.context.rendered_prompt
                             params = prepared.parameters.config
+                            if not params.stop_sequences:
+                                params.stop_sequences = ["\n[USER]", "[USER]"]
                         else:
                             caps = hw_monitor.current_policy().to_hardware_caps()
                             final_prompt = prompt

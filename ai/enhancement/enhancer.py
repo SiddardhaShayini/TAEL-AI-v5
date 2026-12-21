@@ -31,48 +31,76 @@ class EnhancedPromptDraft:
     method: Literal["deterministic", "model"] = "deterministic"
 
 
+_BUG_FIX_RE = re.compile(
+    r"\b(bug|error|fix|debug|exception|traceback|failing|broken|crash|issue|not working)\b",
+    re.IGNORECASE,
+)
+_CODE_EXAMPLE_RE = re.compile(
+    r"\b(example|snippet|sample|implement|write|create|build|python|rust|typescript|sql|code|script|function)\b",
+    re.IGNORECASE,
+)
+_COMPARE_RE = re.compile(r"\b(compare|difference between|vs\.?|versus|pros and cons)\b", re.IGNORECASE)
+_EXPLAIN_RE = re.compile(r"\b(explain|what is|how does|how do|how to|why does|summarize|summary|overview)\b", re.IGNORECASE)
+_CREATIVE_RE = re.compile(r"\b(story|poem|creative|brainstorm|ideas|slogan|essay|dialogue)\b", re.IGNORECASE)
+
+
 def _deterministic_enhance(raw_prompt: str) -> str:
-    """Clarify and structure underspecified prompts without inventing facts."""
+    """Clarify and structure prompts according to actual user intent without inventing facts."""
     cleaned = " ".join(raw_prompt.strip().split())
     if not cleaned:
         return ""
 
-    lower = cleaned.lower()
     word_count = len(cleaned.split())
-
-    # Already detailed, multi-sentence, or explicitly structured prompts stay close to original.
-    if word_count >= 25 or "\n" in raw_prompt.strip():
+    if word_count >= 35 or "\n" in raw_prompt.strip():
         return cleaned
 
-    if any(k in lower for k in ("bug", "error", "fix", "debug", "exception", "traceback", "code")):
+    is_bug_fix = bool(_BUG_FIX_RE.search(cleaned))
+    is_code_example = bool(_CODE_EXAMPLE_RE.search(cleaned))
+    is_explain = bool(_EXPLAIN_RE.search(cleaned))
+
+    if is_bug_fix and not is_code_example:
         return (
-            f"Task: {cleaned}\n"
-            "Please identify the root cause, explain why it happens concisely, "
-            "and provide a clean, working fix with any edge cases noted."
+            f"{cleaned}\n\n"
+            "Please identify the likely root cause, explain why it occurs concisely, "
+            "and provide a clean working fix with key edge cases noted."
         )
 
-    if any(k in lower for k in ("explain", "what is", "how does", "why does")):
+    if is_code_example and is_explain:
         return (
-            f"Topic: {cleaned}\n"
-            "Explain clearly in plain language, cover the core mechanism, "
-            "and include a concise practical example if helpful."
+            f"{cleaned}\n\n"
+            "Provide a clean, minimal, runnable code example first, followed by a clear "
+            "step-by-step explanation of how the flow works."
         )
 
-    if any(k in lower for k in ("compare", "difference between", "vs")):
+    if is_code_example:
         return (
-            f"Comparison: {cleaned}\n"
-            "Compare the key differences, trade-offs, and when to choose each option."
+            f"{cleaned}\n\n"
+            "Provide clean, well-structured, runnable code with brief comments and a short "
+            "usage note."
         )
 
-    if any(k in lower for k in ("write", "draft", "story", "poem", "brainstorm", "ideas")):
+    if _COMPARE_RE.search(cleaned):
         return (
-            f"Creative request: {cleaned}\n"
-            "Keep the tone natural and engaging, with clear structure and vivid details."
+            f"{cleaned}\n\n"
+            "Compare the key differences, trade-offs, and practical scenarios for choosing each option."
+        )
+
+    if is_explain:
+        return (
+            f"{cleaned}\n\n"
+            "Explain clearly in plain language, cover the core steps or mechanism, "
+            "and include a concise practical example."
+        )
+
+    if _CREATIVE_RE.search(cleaned):
+        return (
+            f"{cleaned}\n\n"
+            "Keep the tone natural and engaging with clear structure and vivid details."
         )
 
     if word_count <= 6:
         return (
-            f"Request: {cleaned}\n"
+            f"{cleaned}\n\n"
             "Provide a clear, accurate, and well-structured response. "
             "If anything is ambiguous, state your assumptions briefly."
         )

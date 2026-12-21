@@ -11,10 +11,10 @@ from ai.providers.base import GenerationConfig
 TaskType = Literal["math_logic", "programming", "rag_factual", "creative", "general"]
 
 _TASK_PRESETS: Dict[TaskType, Dict[str, Any]] = {
-    "math_logic": {"temperature": 0.1, "top_p": 0.85, "max_tokens": 1024},
-    "programming": {"temperature": 0.2, "top_p": 0.90, "max_tokens": 1536},
-    "rag_factual": {"temperature": 0.2, "top_p": 0.85, "max_tokens": 1024},
-    "general": {"temperature": 0.7, "top_p": 0.92, "max_tokens": 768},
+    "math_logic": {"temperature": 0.1, "top_p": 0.85, "max_tokens": 1536},
+    "programming": {"temperature": 0.2, "top_p": 0.90, "max_tokens": 2048},
+    "rag_factual": {"temperature": 0.2, "top_p": 0.85, "max_tokens": 1536},
+    "general": {"temperature": 0.7, "top_p": 0.92, "max_tokens": 1536},
     "creative": {"temperature": 0.8, "top_p": 0.95, "max_tokens": 1536},
 }
 

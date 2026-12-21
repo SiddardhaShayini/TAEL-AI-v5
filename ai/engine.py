@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from ai.enhancement import EnhancedPromptDraft, PromptEnhancer, ReviewAction
 from ai.hardware import HardwareMonitor
@@ -114,7 +114,7 @@ class AIEngine:
                 else ()
             )
         )
-        resolved_history: Sequence[Dict[str, str]] = (
+        resolved_history: List[Dict[str, str]] = list(
             history
             if history is not None
             else (
@@ -123,6 +123,13 @@ class AIEngine:
                 else ()
             )
         )
+        # Prevent duplicating the current user prompt if it was already persisted before streaming.
+        if (
+            resolved_history
+            and resolved_history[-1].get("role") == "user"
+            and resolved_history[-1].get("content", "").strip() == approved_prompt.strip()
+        ):
+            resolved_history.pop()
 
         effective_caps = hardware_caps
         if effective_caps is None and self.hardware_monitor is not None:

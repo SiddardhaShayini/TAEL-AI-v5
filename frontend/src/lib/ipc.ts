@@ -173,6 +173,9 @@ export const taelIpc = {
     const res = await safeInvoke<{ hits: RagHit[] }>("rag_search", { query, topK });
     return res.hits ?? [];
   },
+  pickDocumentFile: async (): Promise<string | null> => {
+    return safeInvoke<string | null>("pick_document_file");
+  },
 
   // Settings & Hardware
   getAllSettings: async (): Promise<{
@@ -189,12 +192,16 @@ export const taelIpc = {
   },
 
   // Event Listeners
-  onToken: (cb: (token: string) => void): Promise<UnlistenFn> =>
-    listen<{ token: string }>("llm://token", (e) => cb(e.payload.token)),
-  onDone: (cb: (stats?: ModelStatistics) => void): Promise<UnlistenFn> =>
-    listen<{ statistics?: ModelStatistics }>("llm://done", (e) => cb(e.payload.statistics)),
-  onError: (cb: (err: string) => void): Promise<UnlistenFn> =>
-    listen<{ error: string }>("llm://error", (e) => cb(e.payload.error)),
+  onToken: (cb: (payload: { token: string; session_id?: string | null }) => void): Promise<UnlistenFn> =>
+    listen<{ token: string; session_id?: string | null }>("llm://token", (e) => cb(e.payload)),
+  onDone: (
+    cb: (payload: { statistics?: ModelStatistics; session_id?: string | null }) => void
+  ): Promise<UnlistenFn> =>
+    listen<{ statistics?: ModelStatistics; session_id?: string | null }>("llm://done", (e) =>
+      cb(e.payload)
+    ),
+  onError: (cb: (payload: { error: string; session_id?: string | null }) => void): Promise<UnlistenFn> =>
+    listen<{ error: string; session_id?: string | null }>("llm://error", (e) => cb(e.payload)),
   onHardware: (cb: (snapshot: HardwareSnapshot) => void): Promise<UnlistenFn> =>
     listen<{ snapshot: HardwareSnapshot }>("hardware://telemetry", (e) => cb(e.payload.snapshot)),
 };

@@ -208,6 +208,20 @@ class MemoryManager:
         rows = self.db.messages.list_by_session(session_id, limit=limit)
         return [{"role": r["role"], "content": r["content"]} for r in rows]
 
+    def list_sessions(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """List active sessions; hides persisted DB chats when Remember Chats is OFF."""
+        settings = self.get_settings()
+        if not settings.remember_chats:
+            return [dict(s) for s in self._ephemeral_sessions.values()]
+        return self.db.sessions.list_by_user(self.user_id, limit=limit)
+
+    def delete_session(self, session_id: str) -> bool:
+        """Delete a session from RAM buffers, ephemeral store, and SQLite."""
+        self.short_term.clear_session(session_id)
+        ephemeral_removed = self._ephemeral_sessions.pop(session_id, None) is not None
+        db_removed = self.db.sessions.delete(session_id)
+        return ephemeral_removed or db_removed
+
     # ------------------------------------------------------------------
     # Tier 3: Personal & Long-Term Memory (strictly gated)
     # ------------------------------------------------------------------

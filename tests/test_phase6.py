@@ -61,6 +61,19 @@ class TestMemorySystem(unittest.TestCase):
                 self.assertEqual(db.sessions.list_by_user("default"), [])
                 self.assertEqual(db.messages.list_by_session(sess["id"]), [])
 
+                # Turning Remember Chats OFF hides existing persisted DB sessions
+                mgr.update_settings(remember_chats=True)
+                persisted = mgr.create_session("Persisted Chat")
+                self.assertEqual(len(mgr.list_sessions()), 1)
+
+                mgr.update_settings(remember_chats=False)
+                self.assertEqual(mgr.list_sessions(), [])
+                eph = mgr.create_session("Ephemeral Chat")
+                self.assertEqual(len(mgr.list_sessions()), 1)
+                self.assertTrue(mgr.delete_session(eph["id"]))
+                self.assertEqual(mgr.list_sessions(), [])
+                self.assertTrue(mgr.delete_session(persisted["id"]))
+
     def test_selective_personal_and_long_term_gating_and_crud(self) -> None:
         cfg = load_config(user_path=None)
         with tempfile.TemporaryDirectory() as tmp:

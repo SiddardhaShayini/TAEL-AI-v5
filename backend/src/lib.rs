@@ -43,6 +43,7 @@ pub fn run() {
             commands::rag::rag_search,
             commands::rag::rag_list_documents,
             commands::rag::rag_delete_document,
+            commands::rag::pick_document_file,
             commands::session::session_create,
             commands::session::session_list,
             commands::session::session_messages,

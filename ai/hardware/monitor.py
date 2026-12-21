@@ -64,6 +64,7 @@ def evaluate_degradation(
     model_cfg = cfg.get("model", {})
 
     normal_mb = float(hw.get("normal_free_ram_mb", 2560))
+    constrained_mb = float(hw.get("constrained_free_ram_mb", 1536))
     critical_mb = float(hw.get("critical_free_ram_mb", 1228))
     emergency_mb = float(hw.get("emergency_free_ram_mb", 700))
 
@@ -108,12 +109,13 @@ def evaluate_degradation(
         )
 
     if available_ram_mb <= normal_mb:
+        capped_tokens = 768 if available_ram_mb < constrained_mb else 1024
         return DegradationPolicy(
             tier="constrained",
             max_context_length=constrained_ctx,
             max_batch_size=constrained_batch,
             max_threads=max_threads,
-            max_tokens=768,
+            max_tokens=capped_tokens,
             pause_rag_indexing=False,
             abort_generation=False,
             unload_embeddings=False,

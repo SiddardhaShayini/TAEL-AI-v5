@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, FileSearch, Send, Sparkles, Square, X } from "lucide-react";
+import { Check, FileSearch, Paperclip, Send, Sparkles, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarkdownMessage } from "@/components/MarkdownMessage";
 import type { ChatMessage, ModelHealth, PromptDraft } from "@/types/tael";
@@ -13,6 +13,7 @@ interface ChatViewProps {
   pendingDraft: PromptDraft | null;
   useRag: boolean;
   onToggleRag: (val: boolean) => void;
+  onUploadFileInChat: () => Promise<string | null>;
   onSubmitRawPrompt: (raw: string) => void;
   onResolveDraft: (action: "approve" | "edit" | "skip", edited?: string) => void;
   onStopGeneration: () => void;
@@ -28,6 +29,7 @@ export function ChatView({
   pendingDraft,
   useRag,
   onToggleRag,
+  onUploadFileInChat,
   onSubmitRawPrompt,
   onResolveDraft,
   onStopGeneration,
@@ -35,6 +37,8 @@ export function ChatView({
 }: ChatViewProps) {
   const [input, setInput] = useState("");
   const [editedDraft, setEditedDraft] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadedName, setUploadedName] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -149,16 +153,40 @@ export function ChatView({
       <form onSubmit={handleSend} className="border-t border-border px-6 py-3">
         <div className="mx-auto max-w-3xl space-y-2">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={useRag}
-                onChange={(e) => onToggleRag(e.target.checked)}
-                className="rounded border-border"
-              />
-              <FileSearch className="h-3.5 w-3.5" />
-              <span>Use Local Documents (RAG)</span>
-            </label>
+            <div className="flex items-center gap-3">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={useRag}
+                  onChange={(e) => onToggleRag(e.target.checked)}
+                  className="rounded border-border"
+                />
+                <FileSearch className="h-3.5 w-3.5" />
+                <span>Use Local Documents (RAG)</span>
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={uploading || isGenerating}
+                onClick={() => {
+                  setUploading(true);
+                  void onUploadFileInChat()
+                    .then((name) => {
+                      if (name) setUploadedName(name);
+                    })
+                    .finally(() => setUploading(false));
+                }}
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+                {uploading ? "Indexing..." : "Upload File"}
+              </Button>
+              {uploadedName && (
+                <span className="rounded bg-secondary px-2 py-0.5 text-[11px] text-foreground">
+                  Indexed: {uploadedName}
+                </span>
+              )}
+            </div>
             {isGenerating && (
               <Button type="button" size="sm" variant="outline" onClick={onStopGeneration}>
                 <Square className="h-3.5 w-3.5" />

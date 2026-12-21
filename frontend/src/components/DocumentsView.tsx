@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { FileText, Search, Trash2, Upload } from "lucide-react";
+import { FileText, FolderOpen, Search, Trash2, Upload } from "lucide-react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Button } from "@/components/ui/button";
-import { isTauriRuntime } from "@/lib/ipc";
+import { isTauriRuntime, taelIpc } from "@/lib/ipc";
 import type { DocumentItem, RagHit } from "@/types/tael";
 
 interface DocumentsViewProps {
@@ -81,9 +81,25 @@ export function DocumentsView({
             type="text"
             value={filePath}
             onChange={(e) => setFilePath(e.target.value)}
-            placeholder="D:\path\to\document.pdf (or drag & drop file here)"
+            placeholder="D:\path\to\document.pdf (or drag & drop / Browse)"
             className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
           />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={ingesting}
+            onClick={() => {
+              void taelIpc
+                .pickDocumentFile()
+                .then((picked) => {
+                  if (picked) setFilePath(picked);
+                })
+                .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+            }}
+          >
+            <FolderOpen className="h-4 w-4" />
+            Browse...
+          </Button>
           <Button type="submit" disabled={ingesting || !filePath.trim()}>
             <Upload className="h-4 w-4" />
             {ingesting ? "Indexing..." : "Index Document"}
