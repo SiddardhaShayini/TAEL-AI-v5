@@ -12,7 +12,9 @@ interface ChatViewProps {
   promptEnhancementEnabled: boolean;
   pendingDraft: PromptDraft | null;
   useRag: boolean;
+  focusedDocument: { id: string; name: string } | null;
   onToggleRag: (val: boolean) => void;
+  onClearFocusedDocument: () => void;
   onUploadFileInChat: () => Promise<string | null>;
   onSubmitRawPrompt: (raw: string) => void;
   onResolveDraft: (action: "approve" | "edit" | "skip", edited?: string) => void;
@@ -28,7 +30,9 @@ export function ChatView({
   promptEnhancementEnabled,
   pendingDraft,
   useRag,
+  focusedDocument,
   onToggleRag,
+  onClearFocusedDocument,
   onUploadFileInChat,
   onSubmitRawPrompt,
   onResolveDraft,
@@ -38,7 +42,6 @@ export function ChatView({
   const [input, setInput] = useState("");
   const [editedDraft, setEditedDraft] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [uploadedName, setUploadedName] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -171,19 +174,23 @@ export function ChatView({
                 disabled={uploading || isGenerating}
                 onClick={() => {
                   setUploading(true);
-                  void onUploadFileInChat()
-                    .then((name) => {
-                      if (name) setUploadedName(name);
-                    })
-                    .finally(() => setUploading(false));
+                  void onUploadFileInChat().finally(() => setUploading(false));
                 }}
               >
                 <Paperclip className="h-3.5 w-3.5" />
                 {uploading ? "Indexing..." : "Upload File"}
               </Button>
-              {uploadedName && (
-                <span className="rounded bg-secondary px-2 py-0.5 text-[11px] text-foreground">
-                  Indexed: {uploadedName}
+              {focusedDocument && (
+                <span className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-[11px] text-foreground">
+                  Focused: {focusedDocument.name}
+                  <button
+                    type="button"
+                    onClick={onClearFocusedDocument}
+                    className="hover:opacity-70"
+                    title="Search all indexed documents"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
                 </span>
               )}
             </div>

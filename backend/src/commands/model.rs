@@ -102,6 +102,7 @@ pub async fn model_stream(
     session_id: Option<String>,
     use_context_builder: Option<bool>,
     use_rag: Option<bool>,
+    rag_document_id: Option<String>,
     adaptive_enabled: Option<bool>,
 ) -> Result<String, String> {
     let mut params = serde_json::Map::new();
@@ -122,6 +123,9 @@ pub async fn model_stream(
     }
     if let Some(rag) = use_rag {
         params.insert("use_rag".to_string(), json!(rag));
+    }
+    if let Some(doc_id) = rag_document_id {
+        params.insert("rag_document_id".to_string(), json!(doc_id));
     }
     if let Some(adp) = adaptive_enabled {
         params.insert("adaptive_enabled".to_string(), json!(adp));

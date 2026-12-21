@@ -61,6 +61,14 @@ class TestPhase7RagPipeline(unittest.TestCase):
                     self.assertGreater(len(hits), 0)
                     self.assertIn("sqlite-vec", hits[0]["content"])
 
+                    # Focused document_id retrieval returns only chunks from that document
+                    other_md = tmp_path / "other.md"
+                    other_md.write_text("Completely unrelated notes about cooking.", encoding="utf-8")
+                    res2 = rag.ingest_file(other_md)
+                    focused_hits = rag.retrieve("summarize it", top_k=2, document_id=res2.document_id)
+                    self.assertEqual(len(focused_hits), 1)
+                    self.assertIn("cooking", focused_hits[0]["content"])
+
                     engine = AIEngine(cfg)
                     prepared = engine.prepare_prompt(
                         "What vector database does TAEL use?",

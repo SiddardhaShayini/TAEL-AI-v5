@@ -265,6 +265,7 @@ def main() -> int:
                                 memory_manager=memory_mgr,
                                 rag_pipeline=rag_pipeline,
                                 use_rag=bool(params_dict.get("use_rag", False)),
+                                rag_document_id=params_dict.get("rag_document_id"),
                                 session_id=params_dict.get("session_id"),
                                 adaptive_enabled=params_dict.get("adaptive_enabled"),
                                 manual_overrides=manual_overrides or None,

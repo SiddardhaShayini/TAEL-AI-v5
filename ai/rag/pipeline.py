@@ -124,18 +124,30 @@ class RagPipeline:
             self.db.documents.update_status(doc_id, "failed")
             raise
 
-    def retrieve(self, query: str, *, top_k: Optional[int] = None) -> List[Dict[str, Any]]:
+    def retrieve(
+        self,
+        query: str,
+        *,
+        top_k: Optional[int] = None,
+        document_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """Embed query on-demand and return top-K matching document chunks."""
         cleaned = query.strip()
         if not cleaned:
             return []
         k = top_k if top_k is not None else self.top_k
         query_vec = self.embedder.embed_batch([cleaned])[0]
-        return self.db.embeddings.search_top_k(query_vec, k=k)
+        return self.db.embeddings.search_top_k(query_vec, k=k, document_id=document_id)
 
-    def retrieve_texts(self, query: str, *, top_k: Optional[int] = None) -> List[str]:
+    def retrieve_texts(
+        self,
+        query: str,
+        *,
+        top_k: Optional[int] = None,
+        document_id: Optional[str] = None,
+    ) -> List[str]:
         """Return formatted chunk strings ready for ContextBuilder."""
-        hits = self.retrieve(query, top_k=top_k)
+        hits = self.retrieve(query, top_k=top_k, document_id=document_id)
         return [f"({h['filename']}) {h['content']}" for h in hits]
 
     def unload_embedder(self) -> None:

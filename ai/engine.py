@@ -91,6 +91,7 @@ class AIEngine:
         memory_manager: Optional[MemoryManager] = None,
         rag_pipeline: Optional[RagPipeline] = None,
         use_rag: bool = False,
+        rag_document_id: Optional[str] = None,
         session_id: Optional[str] = None,
         adaptive_enabled: Optional[bool] = None,
         manual_overrides: Optional[Dict[str, Any]] = None,
@@ -109,7 +110,7 @@ class AIEngine:
             rag_chunks
             if rag_chunks is not None
             else (
-                rag_pipeline.retrieve_texts(approved_prompt)
+                rag_pipeline.retrieve_texts(approved_prompt, document_id=rag_document_id)
                 if (use_rag and rag_pipeline is not None)
                 else ()
             )

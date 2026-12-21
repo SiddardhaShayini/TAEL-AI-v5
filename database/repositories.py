@@ -361,10 +361,39 @@ class EmbeddingsRepository:
         )
         self.conn.commit()
 
-    def search_top_k(self, query_vector: Iterable[float], k: int = 4) -> list[dict[str, Any]]:
+    def search_top_k(
+        self,
+        query_vector: Iterable[float],
+        k: int = 4,
+        *,
+        document_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
         if k <= 0:
             return []
         blob = serialize_f32_vector(query_vector)
+        if document_id is not None:
+            # Fetch a wider candidate set from vec0 and filter to the focused document.
+            rows = self.conn.execute(
+                """
+                SELECT
+                    e.chunk_id,
+                    e.distance,
+                    dc.document_id,
+                    dc.chunk_index,
+                    dc.content,
+                    dc.token_count,
+                    d.filename
+                FROM embeddings AS e
+                JOIN document_chunks AS dc ON dc.id = e.chunk_id
+                JOIN documents AS d ON d.id = dc.document_id
+                WHERE e.embedding MATCH ? AND k = ?
+                ORDER BY e.distance ASC
+                """,
+                (blob, max(k * 10, 40)),
+            ).fetchall()
+            filtered = [dict(r) for r in rows if r["document_id"] == document_id]
+            return filtered[:k]
+
         rows = self.conn.execute(
             """
             SELECT

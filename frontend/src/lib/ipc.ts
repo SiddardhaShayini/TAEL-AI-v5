@@ -85,6 +85,7 @@ export const taelIpc = {
     prompt: string;
     sessionId?: string;
     useRag?: boolean;
+    ragDocumentId?: string | null;
     adaptiveEnabled?: boolean;
     temperature?: number;
     topP?: number;
@@ -95,6 +96,7 @@ export const taelIpc = {
       sessionId: params.sessionId ?? null,
       useContextBuilder: true,
       useRag: params.useRag ?? false,
+      ragDocumentId: params.ragDocumentId ?? null,
       adaptiveEnabled: params.adaptiveEnabled ?? true,
       temperature: params.temperature ?? null,
       topP: params.topP ?? null,
@@ -163,8 +165,14 @@ export const taelIpc = {
     const res = await safeInvoke<{ documents: DocumentItem[] }>("rag_list_documents");
     return res.documents ?? [];
   },
-  ingestDocument: async (filePath: string): Promise<void> => {
-    await safeInvoke("rag_ingest", { filePath });
+  ingestDocument: async (
+    filePath: string
+  ): Promise<{ document_id: string; filename: string }> => {
+    const res = await safeInvoke<{ document: { document_id: string; filename: string } }>(
+      "rag_ingest",
+      { filePath }
+    );
+    return res.document;
   },
   deleteDocument: async (documentId: string): Promise<void> => {
     await safeInvoke("rag_delete_document", { documentId });

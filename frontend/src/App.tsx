@@ -30,6 +30,7 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [pendingDraft, setPendingDraft] = useState<PromptDraft | null>(null);
   const [useRag, setUseRag] = useState(false);
+  const [focusedDocument, setFocusedDocument] = useState<{ id: string; name: string } | null>(null);
 
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [memorySettings, setMemorySettings] = useState<MemorySettings>({
@@ -190,6 +191,7 @@ export default function App() {
           prompt: finalPrompt,
           sessionId: sid,
           useRag,
+          ragDocumentId: focusedDocument?.id ?? null,
           adaptiveEnabled: adaptiveSettings.adaptiveEnabled,
           temperature: adaptiveSettings.temperature,
           topP: adaptiveSettings.topP,
@@ -277,11 +279,11 @@ export default function App() {
     try {
       const picked = await taelIpc.pickDocumentFile();
       if (!picked) return null;
-      await taelIpc.ingestDocument(picked);
+      const ingested = await taelIpc.ingestDocument(picked);
       setDocuments(await taelIpc.listDocuments());
       setUseRag(true);
-      const parts = picked.split(/[/\\]/);
-      return parts[parts.length - 1] || picked;
+      setFocusedDocument({ id: ingested.document_id, name: ingested.filename });
+      return ingested.filename;
     } catch (err) {
       setAppError(err instanceof Error ? err.message : String(err));
       return null;
@@ -350,7 +352,9 @@ export default function App() {
               promptEnhancementEnabled={adaptiveSettings.promptEnhancementEnabled}
               pendingDraft={pendingDraft}
               useRag={useRag}
+              focusedDocument={focusedDocument}
               onToggleRag={setUseRag}
+              onClearFocusedDocument={() => setFocusedDocument(null)}
               onUploadFileInChat={handleUploadFileInChat}
               onSubmitRawPrompt={(raw) => void handleSubmitRawPrompt(raw)}
               onResolveDraft={(action, edited) => void handleResolveDraft(action, edited)}
