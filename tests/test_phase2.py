@@ -21,7 +21,7 @@ class TestDatabaseLayer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "tael.db"
             with DatabaseManager(db_path) as db:
-                self.assertEqual(db.current_version(), 1)
+                self.assertGreaterEqual(db.current_version(), 2)
                 mode_row = db.conn.execute("PRAGMA journal_mode;").fetchone()  # type: ignore[union-attr]
                 self.assertEqual(mode_row[0].lower(), "wal")
 

@@ -64,6 +64,7 @@ def main() -> int:
         on_emergency=_on_hw_emergency,
     )
     rag_pipeline = RagPipeline(db, cfg, hardware_monitor=hw_monitor)
+    memory_mgr.embedder = rag_pipeline.embedder
     engine = AIEngine(cfg, hardware_monitor=hw_monitor)
     drafts: Dict[str, EnhancedPromptDraft] = {}
     gen_thread: threading.Thread | None = None
@@ -186,6 +187,7 @@ def main() -> int:
                         str(req.get("category", "long_term")),
                         str(req.get("content", "")),
                         source_session_id=req.get("session_id"),
+                        source_type=str(req.get("source_type", "manual")),
                     )
                     _emit({"type": "ok", "id": req_id, "memory": saved, "stored": saved is not None})
                 elif cmd == "memory_update":
@@ -220,9 +222,19 @@ def main() -> int:
                         enhanced_prompt=req.get("enhanced_prompt"),
                         token_count=int(req.get("token_count", 0)),
                     )
-                    if role == "user":
+                    extracted_memories = (
                         memory_mgr.extract_and_store_from_message(content, session_id=sid)
-                    _emit({"type": "ok", "id": req_id, "message": saved_msg})
+                        if role == "user"
+                        else []
+                    )
+                    _emit(
+                        {
+                            "type": "ok",
+                            "id": req_id,
+                            "message": saved_msg,
+                            "extracted_memories": extracted_memories,
+                        }
+                    )
                 elif cmd == "session_delete":
                     sid = str(req.get("session_id", ""))
                     _emit({"type": "ok", "id": req_id, "deleted": memory_mgr.delete_session(sid)})

@@ -50,6 +50,7 @@ export default function App() {
   const [lastStats, setLastStats] = useState<ModelStatistics | null>(null);
   const [hardware, setHardware] = useState<HardwareSnapshot | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
+  const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
   const [tomlConfig, setTomlConfig] = useState<Record<string, unknown> | null>(null);
   const [adaptiveSettings, setAdaptiveSettings] = useState<AdaptiveSettings>({
     adaptiveEnabled: true,
@@ -182,7 +183,12 @@ export default function App() {
       const sid = isTauriRuntime() ? await ensureActiveSession(finalPrompt) : "preview";
       setMessages((prev) => [...prev, { role: "user", content: finalPrompt, enhanced_prompt: enhanced }]);
       if (isTauriRuntime()) {
-        await taelIpc.addSessionMessage(sid, "user", finalPrompt, enhanced);
+        const addRes = await taelIpc.addSessionMessage(sid, "user", finalPrompt, enhanced);
+        if (addRes.extracted_memories.length > 0) {
+          setMemories(await taelIpc.listMemories());
+          const count = addRes.extracted_memories.length;
+          setMemoryNotice(`Saved ${count} ${count === 1 ? "memory" : "memories"} from your message.`);
+        }
         streamBufferRef.current = "";
         streamingSessionIdRef.current = sid;
         setStreamingText("");
@@ -300,6 +306,20 @@ export default function App() {
     }
   };
 
+  const handleSaveMessageToMemory = async (
+    category: MemoryItem["category"],
+    content: string
+  ) => {
+    if (!isTauriRuntime()) return;
+    const stored = await taelIpc.addMemory(category, content);
+    if (stored) {
+      setMemories(await taelIpc.listMemories());
+      setMemoryNotice(`Saved message to '${category}' memory.`);
+    } else {
+      setAppError(`Enable the matching memory switch in the Memory tab before saving '${category}' memories.`);
+    }
+  };
+
   const handleUpdateAdaptive = (next: AdaptiveSettings) => {
     setAdaptiveSettings(next);
     if (isTauriRuntime()) {
@@ -342,6 +362,20 @@ export default function App() {
           </div>
         )}
 
+        {memoryNotice && (
+          <div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-1.5 text-xs text-muted-foreground">
+            <span>{memoryNotice}</span>
+            <button
+              type="button"
+              onClick={() => setMemoryNotice(null)}
+              className="rounded p-0.5 hover:bg-secondary"
+              title="Dismiss"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="flex-1 overflow-hidden">
           {activeTab === "chat" && (
             <ChatView
@@ -358,6 +392,7 @@ export default function App() {
               onUploadFileInChat={handleUploadFileInChat}
               onSubmitRawPrompt={(raw) => void handleSubmitRawPrompt(raw)}
               onResolveDraft={(action, edited) => void handleResolveDraft(action, edited)}
+              onSaveToMemory={(cat, content) => void handleSaveMessageToMemory(cat, content)}
               onStopGeneration={() => {
                 void taelIpc.cancelGeneration().finally(() => {
                   setIsGenerating(false);

@@ -219,15 +219,20 @@ class MemoriesRepository:
         *,
         source_session_id: Optional[str] = None,
         memory_id: Optional[str] = None,
+        source_type: str = "auto_pattern",
+        confidence: float = 1.0,
     ) -> dict[str, Any]:
         mid = memory_id or _new_id()
         now = _utc_now()
         self.conn.execute(
             """
-            INSERT INTO memories (id, user_id, category, content, source_session_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO memories (
+                id, user_id, category, content, source_session_id,
+                source_type, confidence, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (mid, user_id, category, content, source_session_id, now, now),
+            (mid, user_id, category, content, source_session_id, source_type, float(confidence), now, now),
         )
         self.conn.commit()
         return self.get(mid)  # type: ignore[return-value]
@@ -263,7 +268,71 @@ class MemoriesRepository:
         return self.get(memory_id)
 
     def delete(self, memory_id: str) -> bool:
+        # Clean up sqlite-vec virtual table row first (vec0 does not participate in ON DELETE CASCADE).
+        self.conn.execute("DELETE FROM memory_embeddings WHERE memory_id = ?", (memory_id,))
         cur = self.conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+
+class MemoryEmbeddingsRepository:
+    """Vector similarity repository for long-term & personal memories (384-dim float32)."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def upsert(self, memory_id: str, vector: Iterable[float]) -> None:
+        blob = serialize_f32_vector(vector)
+        self.conn.execute("DELETE FROM memory_embeddings WHERE memory_id = ?", (memory_id,))
+        self.conn.execute(
+            "INSERT INTO memory_embeddings (memory_id, embedding) VALUES (?, ?)",
+            (memory_id, blob),
+        )
+        self.conn.commit()
+
+    def search_top_k(
+        self,
+        query_vector: Iterable[float],
+        *,
+        user_id: str = "default",
+        categories: Optional[list[str]] = None,
+        k: int = 12,
+    ) -> list[dict[str, Any]]:
+        if k <= 0:
+            return []
+        blob = serialize_f32_vector(query_vector)
+        rows = self.conn.execute(
+            """
+            SELECT
+                me.memory_id,
+                me.distance,
+                m.user_id,
+                m.category,
+                m.content,
+                m.source_type,
+                m.confidence,
+                m.updated_at
+            FROM memory_embeddings AS me
+            JOIN memories AS m ON m.id = me.memory_id
+            WHERE me.embedding MATCH ? AND k = ?
+            ORDER BY me.distance ASC
+            """,
+            (blob, max(k * 3, 24)),
+        ).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            if item["user_id"] != user_id:
+                continue
+            if categories is not None and item["category"] not in categories:
+                continue
+            results.append(item)
+            if len(results) >= k:
+                break
+        return results
+
+    def delete(self, memory_id: str) -> bool:
+        cur = self.conn.execute("DELETE FROM memory_embeddings WHERE memory_id = ?", (memory_id,))
         self.conn.commit()
         return cur.rowcount > 0
 
