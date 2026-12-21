@@ -7,8 +7,10 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use crate::database::{close_database, init_database, resolve_db_path, DatabaseState};
-use crate::model_runtime::{resolve_project_root, shutdown_runtime, ModelRuntimeState};
+use tauri::AppHandle;
+
+use crate::database::{close_database, init_database, resolve_db_path_in, DatabaseState};
+use crate::model_runtime::{configure_roots, shutdown_runtime, ModelRuntimeState};
 
 /// Ensure required local workspace directories exist on first run.
 pub fn ensure_first_run_dirs(root: &Path) {
@@ -20,18 +22,23 @@ pub fn ensure_first_run_dirs(root: &Path) {
     }
 }
 
-/// Initialize startup resources and return managed `DatabaseState` and `ModelRuntimeState`.
-pub fn on_startup() -> (DatabaseState, ModelRuntimeState) {
-    let root = resolve_project_root();
-    ensure_first_run_dirs(&root);
-
-    let db_path = resolve_db_path();
-    let conn = init_database(&db_path).expect("failed to initialize database/tael.db");
-    let db_state = DatabaseState {
-        conn: Mutex::new(Some(conn)),
-        db_path,
-    };
+/// Initialize startup resources using Tauri's resolved paths (never panicking on DB errors).
+pub fn on_startup(app: &AppHandle) -> (DatabaseState, ModelRuntimeState) {
     let model_state = ModelRuntimeState::default();
+    let (_code_root, data_root) = configure_roots(&model_state, app);
+    ensure_first_run_dirs(&data_root);
+
+    let db_path = resolve_db_path_in(&data_root);
+    let (conn_opt, init_error) = match init_database(&db_path) {
+        Ok(conn) => (Some(conn), None),
+        Err(err) => (None, Some(err.to_string())),
+    };
+
+    let db_state = DatabaseState {
+        conn: Mutex::new(conn_opt),
+        db_path,
+        init_error,
+    };
     (db_state, model_state)
 }
 

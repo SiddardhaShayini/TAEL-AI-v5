@@ -1,13 +1,14 @@
-//! Tauri IPC commands for local GGUF model management and streaming inference.
+//! Async Tauri IPC commands for local GGUF model management, inference, and hardware status.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
 
-use crate::model_runtime::{resolve_project_root, ModelRuntimeState};
+use crate::model_runtime::ModelRuntimeState;
 
 #[derive(Debug, Serialize)]
 pub struct LocalModelInfo {
@@ -17,55 +18,81 @@ pub struct LocalModelInfo {
     pub size_mb: u64,
 }
 
-#[tauri::command]
-pub fn model_list() -> Result<Vec<LocalModelInfo>, String> {
-    let root = resolve_project_root();
-    let models_dir = root.join("ai").join("models");
-    let mut models = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&models_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("gguf") {
-                let name = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("model")
-                    .to_string();
-                let size_mb = entry.metadata().map(|m| m.len() / (1024 * 1024)).unwrap_or(0);
-                let rel_path = PathBuf::from("ai/models")
-                    .join(path.file_name().unwrap_or_default())
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                models.push(LocalModelInfo {
-                    id: name.to_lowercase(),
-                    name,
-                    file_path: rel_path,
-                    size_mb,
-                });
-            }
-        }
-    }
-    models.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(models)
+async fn run_worker_cmd(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    cmd: &'static str,
+    payload: Value,
+    timeout: Duration,
+) -> Result<Value, String> {
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || inner.request(Some(app), cmd, payload, timeout))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-pub fn model_load(
+pub async fn model_list(runtime: State<'_, ModelRuntimeState>) -> Result<Vec<LocalModelInfo>, String> {
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut search_dirs = vec![inner.data_root().join("ai").join("models")];
+        let code_models = inner.code_root().join("ai").join("models");
+        if code_models != search_dirs[0] {
+            search_dirs.push(code_models);
+        }
+
+        let mut models = Vec::new();
+        for models_dir in search_dirs {
+            if let Ok(entries) = std::fs::read_dir(&models_dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().and_then(|e| e.to_str()) == Some("gguf") {
+                        let name = path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("model")
+                            .to_string();
+                        let size_mb = entry.metadata().map(|m| m.len() / (1024 * 1024)).unwrap_or(0);
+                        let full_path = path.to_string_lossy().replace('\\', "/");
+                        if !models.iter().any(|m: &LocalModelInfo| m.name == name) {
+                            let rel_or_abs = PathBuf::from(&full_path).to_string_lossy().to_string();
+                            models.push(LocalModelInfo {
+                                id: name.to_lowercase(),
+                                name,
+                                file_path: rel_or_abs,
+                                size_mb,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        models.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(models)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn model_load(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     model_path: Option<String>,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_worker_cmd(
+        app,
+        runtime,
         "load",
         json!({ "model_path": model_path }),
         Duration::from_secs(60),
     )
+    .await
 }
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn model_stream(
+pub async fn model_stream(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     prompt: String,
@@ -99,56 +126,66 @@ pub fn model_stream(
     if let Some(adp) = adaptive_enabled {
         params.insert("adaptive_enabled".to_string(), json!(adp));
     }
-    runtime.start_stream(
-        app,
-        json!({
-            "prompt": prompt,
-            "params": Value::Object(params),
-        }),
-    )
+
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        inner.start_stream(
+            app,
+            json!({
+                "prompt": prompt,
+                "params": Value::Object(params),
+            }),
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-pub fn model_cancel(
+pub async fn model_cancel(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.request(Some(app), "cancel", json!({}), Duration::from_secs(5))
+    run_worker_cmd(app, runtime, "cancel", json!({}), Duration::from_secs(5)).await
 }
 
 #[tauri::command]
-pub fn model_unload(
+pub async fn model_unload(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.request(Some(app), "unload", json!({}), Duration::from_secs(10))
+    run_worker_cmd(app, runtime, "unload", json!({}), Duration::from_secs(10)).await
 }
 
 #[tauri::command]
-pub fn model_health(
+pub async fn model_health(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.quick_health(Some(app))
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || inner.quick_health(Some(app)))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-pub fn model_statistics(
+pub async fn model_statistics(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.request(Some(app), "statistics", json!({}), Duration::from_secs(5))
+    run_worker_cmd(app, runtime, "statistics", json!({}), Duration::from_secs(5)).await
 }
 
 #[tauri::command]
-pub fn ai_enhance_prompt(
+pub async fn ai_enhance_prompt(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     prompt: String,
     use_model: Option<bool>,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_worker_cmd(
+        app,
+        runtime,
         "enhance_prompt",
         json!({
             "prompt": prompt,
@@ -156,18 +193,20 @@ pub fn ai_enhance_prompt(
         }),
         Duration::from_secs(15),
     )
+    .await
 }
 
 #[tauri::command]
-pub fn ai_resolve_prompt(
+pub async fn ai_resolve_prompt(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     draft_id: String,
     action: String,
     edited_prompt: Option<String>,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_worker_cmd(
+        app,
+        runtime,
         "resolve_prompt",
         json!({
             "draft_id": draft_id,
@@ -176,18 +215,20 @@ pub fn ai_resolve_prompt(
         }),
         Duration::from_secs(5),
     )
+    .await
 }
 
 #[tauri::command]
-pub fn ai_detect_params(
+pub async fn ai_detect_params(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     prompt: String,
     has_rag_context: Option<bool>,
     adaptive_enabled: Option<bool>,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_worker_cmd(
+        app,
+        runtime,
         "detect_params",
         json!({
             "prompt": prompt,
@@ -196,12 +237,13 @@ pub fn ai_detect_params(
         }),
         Duration::from_secs(5),
     )
+    .await
 }
 
 #[tauri::command]
-pub fn hardware_status(
+pub async fn hardware_status(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.request(Some(app), "hardware_status", json!({}), Duration::from_secs(5))
+    run_worker_cmd(app, runtime, "hardware_status", json!({}), Duration::from_secs(5)).await
 }

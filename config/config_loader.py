@@ -8,13 +8,15 @@ from ``config/user.toml``.
 from __future__ import annotations
 
 from copy import deepcopy
+import os
 from pathlib import Path
 from typing import Any
 import tomllib
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(os.environ.get("TAEL_PROJECT_ROOT") or Path(__file__).resolve().parent.parent)
+DATA_ROOT = Path(os.environ.get("TAEL_DATA_ROOT") or PROJECT_ROOT)
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "default.toml"
-DEFAULT_USER_CONFIG_PATH = PROJECT_ROOT / "config" / "user.toml"
+DEFAULT_USER_CONFIG_PATH = DATA_ROOT / "config" / "user.toml"
 
 REQUIRED_SECTIONS: tuple[str, ...] = (
     "app",

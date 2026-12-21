@@ -21,6 +21,7 @@ from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
 from ai.rag import RagPipeline
 from config import load_config
+from config.config_loader import DATA_ROOT
 from database import DatabaseManager
 
 _EMIT_LOCK = threading.Lock()
@@ -36,7 +37,9 @@ def main() -> int:
     cfg = load_config()
     setup_logging(cfg)
     provider = LlamaCppProvider()
-    db = DatabaseManager(cfg["paths"]["database"])
+    db_rel = cfg["paths"]["database"]
+    db_path = db_rel if (db_rel.startswith("/") or ":" in db_rel) else str(DATA_ROOT / db_rel)
+    db = DatabaseManager(db_path)
     memory_mgr = MemoryManager(db, cfg)
 
     def _on_hw_sample(snapshot: HardwareSnapshot, policy: DegradationPolicy) -> None:
@@ -67,7 +70,7 @@ def main() -> int:
 
     def _record_stats(stats: Dict[str, Any], params_dict: Dict[str, Any]) -> None:
         try:
-            with DatabaseManager(cfg["paths"]["database"]) as stats_db:
+            with DatabaseManager(db_path) as stats_db:
                 stats_db.statistics.record(
                     tokens_generated=int(stats.get("tokens_generated", 0)),
                     tokens_per_second=float(stats.get("tokens_per_second", 0.0)),

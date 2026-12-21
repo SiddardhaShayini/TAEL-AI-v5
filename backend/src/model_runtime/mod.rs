@@ -1,7 +1,8 @@
 //! Managed child worker bridge to `ai.providers.worker` (llama.cpp).
 //!
-//! Spawns at most ONE Python worker process (`python -u -m ai.providers.worker`)
-//! and guarantees clean termination on window close (`shutdown_runtime`).
+//! Uses `Arc<ModelRuntimeInner>` so all Tauri IPC commands run off the main UI
+//! thread via `tauri::async_runtime::spawn_blocking`, keeping window resize,
+//! maximize, and close actions responsive at all times.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -18,7 +19,7 @@ use std::time::Duration;
 use std::os::windows::process::CommandExt;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -31,37 +32,85 @@ struct WorkerHandle {
     pending: PendingMap,
 }
 
-/// Managed Tauri state for the local LLM worker process.
-pub struct ModelRuntimeState {
+pub struct ModelRuntimeInner {
     worker: Mutex<Option<WorkerHandle>>,
     next_id: AtomicU64,
+    code_root: Mutex<PathBuf>,
+    data_root: Mutex<PathBuf>,
 }
+
+/// Managed Tauri state for the local LLM worker process.
+#[derive(Clone)]
+pub struct ModelRuntimeState(pub Arc<ModelRuntimeInner>);
 
 impl Default for ModelRuntimeState {
     fn default() -> Self {
-        Self {
+        let fallback_code = resolve_project_root();
+        let fallback_data = fallback_code.clone();
+        Self(Arc::new(ModelRuntimeInner {
             worker: Mutex::new(None),
             next_id: AtomicU64::new(1),
-        }
+            code_root: Mutex::new(fallback_code),
+            data_root: Mutex::new(fallback_data),
+        }))
     }
 }
 
-/// Resolve workspace root containing `ai/` regardless of whether CWD is root or `backend/`.
+/// Resolve project root when running from source repository.
 pub fn resolve_project_root() -> PathBuf {
     if PathBuf::from("ai").is_dir() {
-        return PathBuf::from(".");
+        return std::fs::canonicalize(".").unwrap_or_else(|_| PathBuf::from("."));
     }
     if PathBuf::from("../ai").is_dir() {
-        return PathBuf::from("..");
+        return std::fs::canonicalize("..").unwrap_or_else(|_| PathBuf::from(".."));
     }
-    PathBuf::from(".")
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn spawn_worker(app_handle: Option<AppHandle>) -> Result<WorkerHandle, String> {
-    let root = resolve_project_root();
+/// Configure code_root (bundled resources or dev repo) and writable data_root.
+pub fn configure_roots(state: &ModelRuntimeState, app: &AppHandle) -> (PathBuf, PathBuf) {
+    let mut code_root = resolve_project_root();
+    if !code_root.join("ai").is_dir() {
+        if let Ok(res_dir) = app.path().resource_dir() {
+            if res_dir.join("ai").is_dir() {
+                code_root = res_dir;
+            }
+        }
+    }
+
+    let data_root = if PathBuf::from("ai").is_dir() || PathBuf::from("../ai").is_dir() {
+        code_root.clone()
+    } else {
+        app.path()
+            .app_local_data_dir()
+            .unwrap_or_else(|_| code_root.clone())
+    };
+
+    if let Ok(mut g) = state.0.code_root.lock() {
+        *g = code_root.clone();
+    }
+    if let Ok(mut g) = state.0.data_root.lock() {
+        *g = data_root.clone();
+    }
+
+    (code_root, data_root)
+}
+
+fn spawn_worker(
+    app_handle: Option<AppHandle>,
+    code_root: &PathBuf,
+    data_root: &PathBuf,
+) -> Result<WorkerHandle, String> {
     let mut cmd = Command::new("python");
     cmd.args(["-u", "-m", "ai.providers.worker"])
-        .current_dir(&root)
+        .current_dir(code_root)
+        .env("PYTHONPATH", code_root)
+        .env("TAEL_PROJECT_ROOT", code_root)
+        .env("TAEL_DATA_ROOT", data_root)
+        .env("PYTHONIOENCODING", "utf-8")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -71,7 +120,7 @@ fn spawn_worker(app_handle: Option<AppHandle>) -> Result<WorkerHandle, String> {
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Failed to start llama.cpp worker: {e}"))?;
+        .map_err(|e| format!("Failed to start Python/llama.cpp worker: {e}"))?;
 
     let stdin = child
         .stdin
@@ -154,13 +203,28 @@ fn spawn_worker(app_handle: Option<AppHandle>) -> Result<WorkerHandle, String> {
     })
 }
 
-impl ModelRuntimeState {
+impl ModelRuntimeInner {
     fn next_req_id(&self) -> String {
         let n = self.next_id.fetch_add(1, Ordering::Relaxed);
         format!("req-{n}")
     }
 
+    pub fn code_root(&self) -> PathBuf {
+        self.code_root
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| resolve_project_root())
+    }
+
+    pub fn data_root(&self) -> PathBuf {
+        self.data_root
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| resolve_project_root())
+    }
+
     fn ensure_worker<'a>(
+        &self,
         guard: &'a mut Option<WorkerHandle>,
         app_handle: Option<AppHandle>,
     ) -> Result<&'a mut WorkerHandle, String> {
@@ -169,7 +233,9 @@ impl ModelRuntimeState {
             None => true,
         };
         if needs_spawn {
-            *guard = Some(spawn_worker(app_handle)?);
+            let code_root = self.code_root();
+            let data_root = self.data_root();
+            *guard = Some(spawn_worker(app_handle, &code_root, &data_root)?);
         }
         guard
             .as_mut()
@@ -192,7 +258,7 @@ impl ModelRuntimeState {
                 .worker
                 .lock()
                 .map_err(|_| "Model runtime lock poisoned".to_string())?;
-            let handle = Self::ensure_worker(&mut guard, app_handle)?;
+            let handle = self.ensure_worker(&mut guard, app_handle)?;
             if let Ok(mut map) = handle.pending.lock() {
                 map.insert(id.clone(), tx);
             }
@@ -233,7 +299,7 @@ impl ModelRuntimeState {
             .worker
             .lock()
             .map_err(|_| "Model runtime lock poisoned".to_string())?;
-        let handle = Self::ensure_worker(&mut guard, Some(app_handle))?;
+        let handle = self.ensure_worker(&mut guard, Some(app_handle))?;
 
         let mut obj = match payload {
             Value::Object(m) => m,
@@ -279,7 +345,7 @@ impl ModelRuntimeState {
 
 /// Terminate the worker process cleanly on application shutdown.
 pub fn shutdown_runtime(state: &ModelRuntimeState) {
-    if let Ok(mut guard) = state.worker.lock() {
+    if let Ok(mut guard) = state.0.worker.lock() {
         if let Some(mut handle) = guard.take() {
             let _ = writeln!(handle.stdin, "{{\"cmd\":\"cancel\",\"id\":\"shutdown-cancel\"}}");
             let _ = writeln!(handle.stdin, "{{\"cmd\":\"shutdown\",\"id\":\"shutdown\"}}");

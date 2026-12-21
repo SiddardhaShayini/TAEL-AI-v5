@@ -38,6 +38,24 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
+    "resources": {
+      "../ai/*.py": "ai/",
+      "../ai/embeddings/*.py": "ai/embeddings/",
+      "../ai/enhancement/*.py": "ai/enhancement/",
+      "../ai/hardware/*.py": "ai/hardware/",
+      "../ai/inference/*.py": "ai/inference/",
+      "../ai/memory/*.py": "ai/memory/",
+      "../ai/models/*.py": "ai/models/",
+      "../ai/parameters/*.py": "ai/parameters/",
+      "../ai/prompts/*.py": "ai/prompts/",
+      "../ai/providers/*.py": "ai/providers/",
+      "../ai/rag/*.py": "ai/rag/",
+      "../config/*.py": "config/",
+      "../config/default.toml": "config/default.toml",
+      "../database/*.py": "database/",
+      "../database/*.sql": "database/",
+      "../database/migrations/*.sql": "database/migrations/"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

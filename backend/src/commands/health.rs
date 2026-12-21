@@ -35,6 +35,9 @@ pub fn ping() -> HealthResponse {
 /// Report SQLite + sqlite-vec readiness and schema version to the frontend.
 #[tauri::command]
 pub fn db_health(state: State<'_, DatabaseState>) -> Result<DbHealthResponse, String> {
+    if let Some(err) = &state.init_error {
+        return Err(format!("Database initialization failed: {err}"));
+    }
     let guard = state
         .conn
         .lock()

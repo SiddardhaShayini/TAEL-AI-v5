@@ -12,6 +12,12 @@ const INITIAL_MIGRATION_SQL: &str = include_str!("../../../database/migrations/0
 pub struct DatabaseState {
     pub conn: Mutex<Option<Connection>>,
     pub db_path: PathBuf,
+    pub init_error: Option<String>,
+}
+
+/// Resolve `database/tael.db` under the provided data root.
+pub fn resolve_db_path_in(data_root: &Path) -> PathBuf {
+    data_root.join("database").join("tael.db")
 }
 
 /// Resolve `database/tael.db` relative to the project root (dev) or current working directory.
@@ -99,6 +105,7 @@ mod tests {
         let state = DatabaseState {
             conn: Mutex::new(Some(conn)),
             db_path: temp_path.clone(),
+            init_error: None,
         };
         close_database(&state);
 

@@ -12,7 +12,7 @@ from typing import Any
 
 from loguru import logger
 
-from config.config_loader import PROJECT_ROOT
+from config.config_loader import DATA_ROOT
 
 LOG_FORMAT = (
     "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level:<8} | "
@@ -42,7 +42,7 @@ def setup_logging(
         resolved_dir = Path(logs_dir)
     else:
         rel_dir = Path(paths_cfg.get("logs_dir", "logs"))
-        resolved_dir = rel_dir if rel_dir.is_absolute() else PROJECT_ROOT / rel_dir
+        resolved_dir = rel_dir if rel_dir.is_absolute() else DATA_ROOT / rel_dir
 
     resolved_dir.mkdir(parents=True, exist_ok=True)
     log_path = resolved_dir / log_file_name

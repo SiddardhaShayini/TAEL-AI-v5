@@ -1,5 +1,6 @@
-//! Tauri IPC commands for local document ingestion and sqlite-vec RAG search.
+//! Async Tauri IPC commands for local document ingestion and sqlite-vec RAG search.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -7,53 +8,72 @@ use tauri::{AppHandle, State};
 
 use crate::model_runtime::ModelRuntimeState;
 
+async fn run_rag_cmd(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    cmd: &'static str,
+    payload: Value,
+    timeout: Duration,
+) -> Result<Value, String> {
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || inner.request(Some(app), cmd, payload, timeout))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[tauri::command]
-pub fn rag_ingest(
+pub async fn rag_ingest(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     file_path: String,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_rag_cmd(
+        app,
+        runtime,
         "rag_ingest",
         json!({ "file_path": file_path }),
         Duration::from_secs(120),
     )
+    .await
 }
 
 #[tauri::command]
-pub fn rag_search(
+pub async fn rag_search(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     query: String,
     top_k: Option<u32>,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_rag_cmd(
+        app,
+        runtime,
         "rag_search",
         json!({ "query": query, "top_k": top_k }),
         Duration::from_secs(30),
     )
+    .await
 }
 
 #[tauri::command]
-pub fn rag_list_documents(
+pub async fn rag_list_documents(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.request(Some(app), "rag_list_documents", json!({}), Duration::from_secs(5))
+    run_rag_cmd(app, runtime, "rag_list_documents", json!({}), Duration::from_secs(5)).await
 }
 
 #[tauri::command]
-pub fn rag_delete_document(
+pub async fn rag_delete_document(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     document_id: String,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_rag_cmd(
+        app,
+        runtime,
         "rag_delete_document",
         json!({ "document_id": document_id }),
         Duration::from_secs(5),
     )
+    .await
 }

@@ -12,11 +12,13 @@ use crate::model_runtime::ModelRuntimeState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let (db_state, model_state) = lifecycle::on_startup();
-
     tauri::Builder::default()
-        .manage(db_state)
-        .manage(model_state)
+        .setup(|app| {
+            let (db_state, model_state) = lifecycle::on_startup(app.handle());
+            app.manage(db_state);
+            app.manage(model_state);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::health::ping,
             commands::health::db_health,
@@ -51,9 +53,12 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {
-                let db_state = window.state::<DatabaseState>();
-                let model_state = window.state::<ModelRuntimeState>();
-                lifecycle::on_shutdown(&db_state, &model_state);
+                if let (Some(db_state), Some(model_state)) = (
+                    window.try_state::<DatabaseState>(),
+                    window.try_state::<ModelRuntimeState>(),
+                ) {
+                    lifecycle::on_shutdown(&db_state, &model_state);
+                }
             }
         })
         .run(tauri::generate_context!())

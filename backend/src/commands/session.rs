@@ -1,5 +1,6 @@
-//! Tauri IPC commands for chat sessions and application settings.
+//! Async Tauri IPC commands for chat sessions and application settings.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -7,48 +8,58 @@ use tauri::{AppHandle, State};
 
 use crate::model_runtime::ModelRuntimeState;
 
+async fn run_session_cmd(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    cmd: &'static str,
+    payload: Value,
+) -> Result<Value, String> {
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        inner.request(Some(app), cmd, payload, Duration::from_secs(5))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[tauri::command]
-pub fn session_create(
+pub async fn session_create(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     title: Option<String>,
     model_id: Option<String>,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_session_cmd(
+        app,
+        runtime,
         "session_create",
         json!({
             "title": title.unwrap_or_else(|| "New Chat".to_string()),
             "model_id": model_id,
         }),
-        Duration::from_secs(5),
     )
+    .await
 }
 
 #[tauri::command]
-pub fn session_list(
+pub async fn session_list(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.request(Some(app), "session_list", json!({}), Duration::from_secs(5))
+    run_session_cmd(app, runtime, "session_list", json!({})).await
 }
 
 #[tauri::command]
-pub fn session_messages(
+pub async fn session_messages(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     session_id: String,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
-        "session_messages",
-        json!({ "session_id": session_id }),
-        Duration::from_secs(5),
-    )
+    run_session_cmd(app, runtime, "session_messages", json!({ "session_id": session_id })).await
 }
 
 #[tauri::command]
-pub fn session_add_message(
+pub async fn session_add_message(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     session_id: String,
@@ -56,8 +67,9 @@ pub fn session_add_message(
     content: String,
     enhanced_prompt: Option<String>,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
+    run_session_cmd(
+        app,
+        runtime,
         "session_add_message",
         json!({
             "session_id": session_id,
@@ -65,43 +77,33 @@ pub fn session_add_message(
             "content": content,
             "enhanced_prompt": enhanced_prompt,
         }),
-        Duration::from_secs(5),
     )
+    .await
 }
 
 #[tauri::command]
-pub fn session_delete(
+pub async fn session_delete(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     session_id: String,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
-        "session_delete",
-        json!({ "session_id": session_id }),
-        Duration::from_secs(5),
-    )
+    run_session_cmd(app, runtime, "session_delete", json!({ "session_id": session_id })).await
 }
 
 #[tauri::command]
-pub fn settings_get_all(
+pub async fn settings_get_all(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
 ) -> Result<Value, String> {
-    runtime.request(Some(app), "settings_get_all", json!({}), Duration::from_secs(5))
+    run_session_cmd(app, runtime, "settings_get_all", json!({})).await
 }
 
 #[tauri::command]
-pub fn settings_set(
+pub async fn settings_set(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
     key: String,
     value: String,
 ) -> Result<Value, String> {
-    runtime.request(
-        Some(app),
-        "settings_set",
-        json!({ "key": key, "value": value }),
-        Duration::from_secs(5),
-    )
+    run_session_cmd(app, runtime, "settings_set", json!({ "key": key, "value": value })).await
 }

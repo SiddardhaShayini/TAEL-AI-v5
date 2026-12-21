@@ -6,9 +6,9 @@ from pathlib import Path
 import sqlite3
 from typing import Optional
 
-from config.config_loader import PROJECT_ROOT
+from config.config_loader import DATA_ROOT
 
-DEFAULT_DB_PATH = PROJECT_ROOT / "database" / "tael.db"
+DEFAULT_DB_PATH = DATA_ROOT / "database" / "tael.db"
 
 
 class DatabaseConnectionError(RuntimeError):
