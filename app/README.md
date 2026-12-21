@@ -1,4 +1,5 @@
-# TAEL AI v5 — App & Bundle Directory
+# TAEL AI v5 — App & Bundle Configuration
 
-Reserved for Tauri v2 application entry wrappers and Windows bundling metadata (`Phase 9`).
-The active Tauri backend configuration currently resides in `backend/tauri.conf.json`.
+- Tauri v2 configuration: `../backend/tauri.conf.json`
+- Windows installer builder: `../installer/build_windows.ps1`
+- Minimal capabilities: `../backend/capabilities/default.json`

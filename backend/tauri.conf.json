@@ -26,13 +26,23 @@
     }
   },
   "bundle": {
-    "active": false,
-    "targets": ["msi", "nsis"],
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "Siddardha Shayini",
+    "copyright": "Copyright (c) 2026 Siddardha Shayini (Apache-2.0)",
+    "shortDescription": "TAEL AI v5 — Local-first, privacy-first desktop AI assistant",
+    "longDescription": "Task-Adaptive Efficient Language AI (TAEL) v5 delivers offline local LLM inference, RAG, and user-controlled memory on everyday hardware.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
   }
 }
