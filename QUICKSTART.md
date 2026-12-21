@@ -1,0 +1,72 @@
+# TAEL AI v5 — Quickstart Guide
+
+This guide gets you running **TAEL AI v5** locally on Windows 11 (target baseline: Intel Core i5, 8 GB RAM, CPU-only).
+
+---
+
+## Prerequisites
+
+1. **Python 3.12+** (in `PATH`) with project dependencies:
+   ```powershell
+   python -m pip install -r requirements.txt
+   ```
+2. **Tesseract OCR** (optional, required only for scanned PDFs and image OCR):
+   ```powershell
+   winget install --id UB-Mannheim.TesseractOCR -e
+   ```
+3. **A Local GGUF Model** (default: `Ministral-3-3B-Instruct-2512-Q4_K_M.gguf`, ~2.00 GB).
+
+---
+
+## Option 1: Using the Windows Installer (`v5.0.0`)
+
+1. Download and run `TAEL AI_5.0.0_x64-setup.exe` (or `TAEL AI_5.0.0_x64_en-US.msi`) from the [v5.0.0 Release](https://github.com/SiddardhaShayini/TAEL-AI-v5/releases/tag/v5.0.0).
+   - *Note:* `BAAI/bge-small-en-v1.5` ONNX embeddings are bundled inside the installer. The 2.00 GB `.gguf` LLM is kept separate due to NSIS and GitHub Releases' 2 GiB file-size limit.
+2. Launch **TAEL AI** from your Desktop or Start Menu.
+3. Open the **Models** tab and click **Browse GGUF...** to select your local `.gguf` model file — **or** copy it into:
+   ```text
+   %LOCALAPPDATA%\com.tael.ai.v5\ai\models\
+   ```
+   and click **Refresh → Load**.
+
+---
+
+## Option 2: Running from Source
+
+1. Install **Rust** (`stable-x86_64-pc-windows-msvc`), **MSVC C++ Build Tools**, and **Node.js LTS**.
+2. Install frontend and Python dependencies:
+   ```powershell
+   python -m pip install -r requirements.txt
+   cd frontend; npm install; cd ..
+   ```
+3. Place your `.gguf` model in `ai/models/` (default: `ai/models/Ministral-3-3B-Instruct-2512-Q4_K_M.gguf`).
+4. Start the desktop app from the repository root:
+   ```powershell
+   $env:CARGO_BUILD_JOBS = "2"
+   .\frontend\node_modules\.bin\tauri.cmd dev --config .\backend\tauri.conf.json
+   ```
+   *(Or: `npm --prefix frontend run tauri dev -- --config ../backend/tauri.conf.json`)*
+
+---
+
+## Using TAEL AI v5
+
+- **Chat & Prompt Enhancement:** Type a prompt and review the editable **Enhanced Prompt Preview** before clicking **Approve & Send**, **Send Edited**, or **Use Original**. You can toggle Prompt Enhancement or Adaptive Parameters in **Settings**.
+- **Local Documents & RAG:** Click **Upload File** inside Chat (or **Browse...** / drag-and-drop in the **Documents** tab) to index PDFs, Markdown, text files, or images. Uploading in Chat sets a **`Focused: <filename> ×`** chip so queries like *"summarize it"* target that document.
+- **Memory & Privacy:** In the **Memory** tab, toggle **Remember Chats** (default `ON`), **Remember Personal Information** (default `OFF`), and **Remember Long-Term Memories** (default `OFF`) independently.
+- **Hardware Monitoring:** The footer status pill shows live RAM RSS, free RAM, CPU %, degradation tier, and token speed (`tok/s`).
+
+---
+
+## Running Tests
+
+```powershell
+# Python unit & integration tests
+python -m unittest tests/test_phase1.py tests/test_phase2.py tests/test_phase3.py tests/test_phase4.py tests/test_phase5.py tests/test_phase6.py tests/test_phase7.py tests/test_phase9.py -v
+
+# Frontend typecheck & build
+npm --prefix frontend run build
+
+# Rust backend tests
+cargo test --manifest-path backend/Cargo.toml --offline -j 2
+```
