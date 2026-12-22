@@ -1,13 +1,37 @@
-"""Document parsers for plain text, Markdown, PDF (PyMuPDF), and OCR (Tesseract)."""
+"""Document parsers for plain text, code, DOCX, PDF (PyMuPDF), and OCR (Tesseract)."""
 
 from __future__ import annotations
 
 import io
 from pathlib import Path
 import shutil
-from typing import Optional
+from typing import List, Optional, Tuple
+import xml.etree.ElementTree as ET
+import zipfile
 
-TEXT_EXTENSIONS = {".txt", ".md", ".markdown", ".py", ".json", ".toml", ".csv", ".log"}
+TEXT_EXTENSIONS = {
+    ".txt",
+    ".md",
+    ".markdown",
+    ".py",
+    ".rs",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".json",
+    ".toml",
+    ".yaml",
+    ".yml",
+    ".xml",
+    ".html",
+    ".css",
+    ".sql",
+    ".csv",
+    ".log",
+    ".ps1",
+    ".sh",
+}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".tif", ".webp"}
 
 
@@ -45,11 +69,31 @@ def _ocr_pil_image(image: object, tesseract_cmd: str = "") -> str:
     return str(pytesseract.image_to_string(image)).strip()
 
 
-def parse_document(file_path: Path | str, *, tesseract_path: str = "") -> tuple[str, str]:
-    """Extract text and MIME type from a local file.
+def _parse_docx(path: Path) -> str:
+    """Extract paragraph text from a .docx archive using Python stdlib only."""
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            if "word/document.xml" not in zf.namelist():
+                raise DocumentParseError(f"Invalid DOCX archive (missing word/document.xml): {path}")
+            xml_bytes = zf.read("word/document.xml")
+    except zipfile.BadZipFile as exc:
+        raise DocumentParseError(f"Corrupt DOCX file: {path}") from exc
 
-    Returns ``(extracted_text, mime_type)``.
-    """
+    root = ET.fromstring(xml_bytes)
+    paragraphs: List[str] = []
+    for p in root.iter():
+        if p.tag.endswith("}p"):
+            texts = [t.text for t in p.iter() if t.tag.endswith("}t") and t.text]
+            joined = "".join(texts).strip()
+            if joined:
+                paragraphs.append(joined)
+    return "\n\n".join(paragraphs).strip()
+
+
+def parse_document_pages(
+    file_path: Path | str, *, tesseract_path: str = ""
+) -> Tuple[List[Tuple[Optional[int], str]], str]:
+    """Extract ``([(page_number, text), ...], mime_type)`` from a local file."""
     path = Path(file_path)
     if not path.is_file():
         raise DocumentParseError(f"Document file not found: {path}")
@@ -59,19 +103,23 @@ def parse_document(file_path: Path | str, *, tesseract_path: str = "") -> tuple[
     if ext in TEXT_EXTENSIONS:
         text = path.read_text(encoding="utf-8", errors="replace").strip()
         mime = "text/markdown" if ext in (".md", ".markdown") else "text/plain"
-        return text, mime
+        return ([(None, text)] if text else []), mime
+
+    if ext == ".docx":
+        text = _parse_docx(path)
+        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        return ([(None, text)] if text else []), mime
 
     if ext == ".pdf":
         import pymupdf
         from PIL import Image
 
-        pages_text: list[str] = []
+        pages: List[Tuple[Optional[int], str]] = []
         with pymupdf.open(str(path)) as doc:
             for page_index in range(len(doc)):
                 page = doc.load_page(page_index)
                 page_txt = page.get_text("text").strip()
                 if len(page_txt) < 20:
-                    # Scanned/image page fallback -> render at 150 DPI and run Tesseract OCR.
                     pix = page.get_pixmap(dpi=150)
                     img_bytes = pix.tobytes("png")
                     with Image.open(io.BytesIO(img_bytes)) as img:
@@ -79,14 +127,21 @@ def parse_document(file_path: Path | str, *, tesseract_path: str = "") -> tuple[
                     if ocr_txt:
                         page_txt = ocr_txt
                 if page_txt:
-                    pages_text.append(page_txt)
-        return "\n\n".join(pages_text).strip(), "application/pdf"
+                    pages.append((page_index + 1, page_txt))
+        return pages, "application/pdf"
 
     if ext in IMAGE_EXTENSIONS:
         from PIL import Image
 
         with Image.open(path) as img:
             ocr_txt = _ocr_pil_image(img, tesseract_cmd=tesseract_path)
-        return ocr_txt, f"image/{ext.lstrip('.')}"
+        return ([(None, ocr_txt)] if ocr_txt else []), f"image/{ext.lstrip('.')}"
 
     raise DocumentParseError(f"Unsupported document extension: {ext}")
+
+
+def parse_document(file_path: Path | str, *, tesseract_path: str = "") -> tuple[str, str]:
+    """Extract joined text and MIME type from a local file."""
+    pages, mime = parse_document_pages(file_path, tesseract_path=tesseract_path)
+    joined = "\n\n".join(text for _, text in pages).strip()
+    return joined, mime

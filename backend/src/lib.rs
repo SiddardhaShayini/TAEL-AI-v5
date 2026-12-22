@@ -42,6 +42,7 @@ pub fn run() {
             commands::memory::memory_delete,
             commands::rag::rag_ingest,
             commands::rag::rag_search,
+            commands::rag::global_search,
             commands::rag::rag_list_documents,
             commands::rag::rag_delete_document,
             commands::rag::pick_document_file,

@@ -71,8 +71,22 @@ export interface RagHit {
   chunk_id: string;
   filename: string;
   chunk_index: number;
+  page_number?: number | null;
+  section_title?: string | null;
+  citation?: string;
   content: string;
   distance: number;
+  rrf_score?: number;
+}
+
+export interface GlobalSearchResult {
+  kind: "document" | "chat" | "memory";
+  id: string;
+  title: string;
+  snippet: string;
+  session_id?: string | null;
+  document_id?: string | null;
+  score: number;
 }
 
 export interface LocalModelInfo {

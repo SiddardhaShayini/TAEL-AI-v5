@@ -27,6 +27,7 @@
     "settings_set",
     "rag_ingest",
     "rag_search",
+    "global_search",
     "rag_list_documents",
     "rag_delete_document",
     "rag_unload_embedder",

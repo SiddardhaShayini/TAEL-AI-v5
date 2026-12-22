@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 import sqlite3
 import struct
 from typing import Any, Iterable, Optional
@@ -349,18 +350,28 @@ class DocumentsRepository:
         file_size_bytes: int,
         status: str = "pending",
         document_id: Optional[str] = None,
+        file_hash: str = "",
     ) -> dict[str, Any]:
         did = document_id or _new_id()
         now = _utc_now()
         self.conn.execute(
             """
-            INSERT INTO documents (id, filename, file_path, mime_type, file_size_bytes, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO documents (id, filename, file_path, mime_type, file_size_bytes, status, file_hash, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (did, filename, file_path, mime_type, file_size_bytes, status, now),
+            (did, filename, file_path, mime_type, file_size_bytes, status, file_hash, now),
         )
         self.conn.commit()
         return self.get(did)  # type: ignore[return-value]
+
+    def find_by_hash(self, file_hash: str) -> Optional[dict[str, Any]]:
+        if not file_hash:
+            return None
+        row = self.conn.execute(
+            "SELECT * FROM documents WHERE file_hash = ? AND status = 'indexed' LIMIT 1",
+            (file_hash,),
+        ).fetchone()
+        return dict(row) if row else None
 
     def get(self, document_id: str) -> Optional[dict[str, Any]]:
         row = self.conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
@@ -393,14 +404,16 @@ class DocumentsRepository:
         content: str,
         token_count: int = 0,
         chunk_id: Optional[str] = None,
+        page_number: Optional[int] = None,
+        section_title: Optional[str] = None,
     ) -> dict[str, Any]:
         cid = chunk_id or _new_id()
         self.conn.execute(
             """
-            INSERT INTO document_chunks (id, document_id, chunk_index, content, token_count)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO document_chunks (id, document_id, chunk_index, content, token_count, page_number, section_title)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (cid, document_id, chunk_index, content, token_count),
+            (cid, document_id, chunk_index, content, token_count, page_number, section_title),
         )
         self.conn.commit()
         row = self.conn.execute("SELECT * FROM document_chunks WHERE id = ?", (cid,)).fetchone()
@@ -451,6 +464,8 @@ class EmbeddingsRepository:
                     dc.chunk_index,
                     dc.content,
                     dc.token_count,
+                    dc.page_number,
+                    dc.section_title,
                     d.filename
                 FROM embeddings AS e
                 JOIN document_chunks AS dc ON dc.id = e.chunk_id
@@ -472,6 +487,8 @@ class EmbeddingsRepository:
                 dc.chunk_index,
                 dc.content,
                 dc.token_count,
+                dc.page_number,
+                dc.section_title,
                 d.filename
             FROM embeddings AS e
             JOIN document_chunks AS dc ON dc.id = e.chunk_id
@@ -487,6 +504,147 @@ class EmbeddingsRepository:
         cur = self.conn.execute("DELETE FROM embeddings WHERE chunk_id = ?", (chunk_id,))
         self.conn.commit()
         return cur.rowcount > 0
+
+
+def _build_fts_query(raw_query: str) -> str:
+    """Convert arbitrary user text into a safe FTS5 MATCH expression."""
+    tokens = re.findall(r"[A-Za-z0-9_]+", raw_query.strip())
+    if not tokens:
+        return ""
+    # Deduplicate while preserving order; quote each token to avoid operator syntax errors.
+    unique = list(dict.fromkeys(tokens[:16]))
+    return " OR ".join(f'"{t}"' for t in unique)
+
+
+class SearchRepository:
+    """FTS5 keyword search across document chunks, chat messages, and memories."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def search_chunks_fts(
+        self,
+        query: str,
+        *,
+        limit: int = 20,
+        document_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        fts_query = _build_fts_query(query)
+        if not fts_query or limit <= 0:
+            return []
+        if document_id is not None:
+            rows = self.conn.execute(
+                """
+                SELECT
+                    dc.id AS chunk_id,
+                    dc.document_id,
+                    dc.chunk_index,
+                    dc.content,
+                    dc.token_count,
+                    dc.page_number,
+                    dc.section_title,
+                    d.filename,
+                    bm25(chunks_fts) AS bm25_score
+                FROM chunks_fts
+                JOIN document_chunks AS dc ON dc.rowid = chunks_fts.rowid
+                JOIN documents AS d ON d.id = dc.document_id
+                WHERE chunks_fts MATCH ? AND dc.document_id = ?
+                ORDER BY bm25(chunks_fts) ASC
+                LIMIT ?
+                """,
+                (fts_query, document_id, limit),
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                """
+                SELECT
+                    dc.id AS chunk_id,
+                    dc.document_id,
+                    dc.chunk_index,
+                    dc.content,
+                    dc.token_count,
+                    dc.page_number,
+                    dc.section_title,
+                    d.filename,
+                    bm25(chunks_fts) AS bm25_score
+                FROM chunks_fts
+                JOIN document_chunks AS dc ON dc.rowid = chunks_fts.rowid
+                JOIN documents AS d ON d.id = dc.document_id
+                WHERE chunks_fts MATCH ?
+                ORDER BY bm25(chunks_fts) ASC
+                LIMIT ?
+                """,
+                (fts_query, limit),
+            ).fetchall()
+        return _rows_to_dicts(rows)
+
+    def search_messages_fts(
+        self,
+        query: str,
+        *,
+        user_id: str = "default",
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        fts_query = _build_fts_query(query)
+        if not fts_query or limit <= 0:
+            return []
+        rows = self.conn.execute(
+            """
+            SELECT
+                m.id AS message_id,
+                m.session_id,
+                m.role,
+                m.content,
+                m.created_at,
+                cs.title AS session_title,
+                bm25(messages_fts) AS bm25_score
+            FROM messages_fts
+            JOIN messages AS m ON m.rowid = messages_fts.rowid
+            JOIN chat_sessions AS cs ON cs.id = m.session_id
+            WHERE messages_fts MATCH ? AND cs.user_id = ?
+            ORDER BY bm25(messages_fts) ASC
+            LIMIT ?
+            """,
+            (fts_query, user_id, limit),
+        ).fetchall()
+        return _rows_to_dicts(rows)
+
+    def search_memories_fts(
+        self,
+        query: str,
+        *,
+        user_id: str = "default",
+        categories: Optional[list[str]] = None,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        fts_query = _build_fts_query(query)
+        if not fts_query or limit <= 0:
+            return []
+        rows = self.conn.execute(
+            """
+            SELECT
+                mem.id AS memory_id,
+                mem.category,
+                mem.content,
+                mem.updated_at,
+                bm25(memories_fts) AS bm25_score
+            FROM memories_fts
+            JOIN memories AS mem ON mem.rowid = memories_fts.rowid
+            WHERE memories_fts MATCH ? AND mem.user_id = ?
+            ORDER BY bm25(memories_fts) ASC
+            LIMIT ?
+            """,
+            (fts_query, user_id, max(limit * 2, 20)),
+        ).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            if categories is not None and item["category"] not in categories:
+                continue
+            results.append(item)
+            if len(results) >= limit:
+                break
+        return results
 
 
 class ToolsPermissionsRepository:

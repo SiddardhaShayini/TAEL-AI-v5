@@ -55,6 +55,28 @@ pub async fn rag_search(
 }
 
 #[tauri::command]
+pub async fn global_search(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    query: String,
+    scope: Option<String>,
+    limit: Option<u32>,
+) -> Result<Value, String> {
+    run_rag_cmd(
+        app,
+        runtime,
+        "global_search",
+        json!({
+            "query": query,
+            "scope": scope.unwrap_or_else(|| "all".to_string()),
+            "limit": limit.unwrap_or(12),
+        }),
+        Duration::from_secs(30),
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn rag_list_documents(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
@@ -86,8 +108,9 @@ pub async fn pick_document_file() -> Result<Option<String>, String> {
         .add_filter(
             "Documents & Images",
             &[
-                "pdf", "txt", "md", "markdown", "py", "json", "toml", "csv", "png", "jpg", "jpeg",
-                "bmp", "tiff", "webp",
+                "pdf", "docx", "txt", "md", "markdown", "py", "rs", "ts", "tsx", "js", "jsx",
+                "json", "toml", "yaml", "yml", "sql", "csv", "log", "png", "jpg", "jpeg", "bmp",
+                "tiff", "webp",
             ],
         )
         .pick_file()

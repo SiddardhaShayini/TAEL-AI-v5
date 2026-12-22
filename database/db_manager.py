@@ -16,6 +16,7 @@ from database.repositories import (
     MessagesRepository,
     ModelsRepository,
     PromptHistoryRepository,
+    SearchRepository,
     SessionsRepository,
     SettingsRepository,
     StatisticsRepository,
@@ -40,6 +41,7 @@ class DatabaseManager:
         self.memory_embeddings = MemoryEmbeddingsRepository(self.conn)
         self.documents = DocumentsRepository(self.conn)
         self.embeddings = EmbeddingsRepository(self.conn)
+        self.search = SearchRepository(self.conn)
         self.tools_permissions = ToolsPermissionsRepository(self.conn)
         self.models = ModelsRepository(self.conn)
         self.prompt_history = PromptHistoryRepository(self.conn)

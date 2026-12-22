@@ -255,6 +255,18 @@ def main() -> int:
                         top_k=req.get("top_k"),
                     )
                     _emit({"type": "ok", "id": req_id, "hits": hits})
+                elif cmd == "global_search":
+                    mem_settings = memory_mgr.get_settings()
+                    hits = rag_pipeline.search_service.search_all(
+                        str(req.get("query", "")),
+                        scope=str(req.get("scope", "all")),  # type: ignore[arg-type]
+                        limit=int(req.get("limit", 12)),
+                        user_id=memory_mgr.user_id,
+                        remember_chats=mem_settings.remember_chats,
+                        remember_personal=mem_settings.remember_personal_info,
+                        remember_long_term=mem_settings.remember_long_term,
+                    )
+                    _emit({"type": "ok", "id": req_id, "results": hits})
                 elif cmd == "rag_list_documents":
                     _emit({"type": "ok", "id": req_id, "documents": db.documents.list_all()})
                 elif cmd == "rag_delete_document":
