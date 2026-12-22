@@ -158,6 +158,7 @@ def main() -> int:
                             "task_type": res.task_type,
                             "adaptive_enabled": res.adaptive_enabled,
                             "config": asdict(res.config),
+                            "analysis": res.analysis.to_dict() if res.analysis else None,
                         }
                     )
                 elif cmd == "hardware_status":

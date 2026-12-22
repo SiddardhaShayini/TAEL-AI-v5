@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
+from ai.analyzer import PromptAnalysis, PromptAnalyzer
 from ai.enhancement import EnhancedPromptDraft, PromptEnhancer, ReviewAction
 from ai.hardware import HardwareMonitor
 from ai.inference import BuiltContext, ContextBuilder
@@ -35,10 +36,14 @@ class AIEngine:
         hardware_monitor: Optional[HardwareMonitor] = None,
     ) -> None:
         self.config = app_config or load_config()
-        self.enhancer = PromptEnhancer()
-        self.adaptive = AdaptiveParameterEngine()
+        self.analyzer = PromptAnalyzer()
+        self.enhancer = PromptEnhancer(self.analyzer)
+        self.adaptive = AdaptiveParameterEngine(self.analyzer)
         self.context_builder = ContextBuilder()
         self.hardware_monitor = hardware_monitor or HardwareMonitor(self.config)
+
+    def analyze_prompt(self, prompt: str, *, has_rag_context: bool = False) -> PromptAnalysis:
+        return self.analyzer.analyze(prompt, has_rag_context=has_rag_context)
 
     def create_enhancement_draft(
         self,

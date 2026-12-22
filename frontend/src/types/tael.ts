@@ -17,12 +17,30 @@ export interface ChatMessage {
   enhanced_prompt?: string | null;
 }
 
+export interface PromptAnalysis {
+  primary_intent: string;
+  secondary_intents: string[];
+  complexity: "low" | "medium" | "high";
+  clarity_score: number;
+  ambiguity_reasons: string[];
+  detected_languages: string[];
+  detected_domains: string[];
+  constraints: string[];
+  needs_rag: boolean;
+  needs_memory: boolean;
+  needs_step_by_step: boolean;
+  should_enhance: boolean;
+  recommended_task_type: string;
+  word_count: number;
+}
+
 export interface PromptDraft {
   draft_id: string;
   original_prompt: string;
   enhanced_prompt: string;
   status: "pending_review" | "approved" | "edited" | "skipped";
   method: "deterministic" | "model";
+  analysis?: PromptAnalysis | null;
 }
 
 export interface MemorySettings {

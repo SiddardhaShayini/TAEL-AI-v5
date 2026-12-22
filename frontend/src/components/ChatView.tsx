@@ -138,6 +138,26 @@ export function ChatView({
               </span>
               <span className="text-muted-foreground">Original: {pendingDraft.original_prompt}</span>
             </div>
+            {pendingDraft.analysis && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="rounded bg-secondary px-2 py-0.5 font-medium">
+                  Intent: {pendingDraft.analysis.primary_intent.replace(/_/g, " ")}
+                </span>
+                <span className="rounded bg-secondary px-2 py-0.5">
+                  Complexity: {pendingDraft.analysis.complexity}
+                </span>
+                {pendingDraft.analysis.detected_languages.length > 0 && (
+                  <span className="rounded bg-secondary px-2 py-0.5">
+                    Stack: {pendingDraft.analysis.detected_languages.join(", ")}
+                  </span>
+                )}
+                {pendingDraft.analysis.ambiguity_reasons.length > 0 && (
+                  <span className="text-muted-foreground">
+                    Hint: {pendingDraft.analysis.ambiguity_reasons[0]}
+                  </span>
+                )}
+              </div>
+            )}
             <textarea
               value={editedDraft}
               onChange={(e) => setEditedDraft(e.target.value)}
