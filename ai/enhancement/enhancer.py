@@ -1,12 +1,13 @@
-"""Human-verified Prompt Enhancement pipeline for TAEL AI v5 (TAEL_Vision_Plan.md §13)."""
+"""Human-verified Prompt Enhancement pipeline for TAEL AI v5 (Milestone 2)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
-from typing import Literal, Optional
+from typing import Any, Dict, Literal, Optional
 import uuid
 
+from ai.analyzer import PromptAnalysis, PromptAnalyzer, PromptIntent
 from ai.prompts.system_prompt import PROMPT_ENHANCER_INSTRUCTION
 from ai.providers.base import GenerationConfig, IModelProvider
 from database.db_manager import DatabaseManager
@@ -29,87 +30,113 @@ class EnhancedPromptDraft:
     status: DraftStatus = "pending_review"
     final_prompt: Optional[str] = None
     method: Literal["deterministic", "model"] = "deterministic"
+    analysis: Optional[Dict[str, Any]] = None
 
 
-_BUG_FIX_RE = re.compile(
-    r"\b(bug|error|fix|debug|exception|traceback|failing|broken|crash|issue|not working)\b",
-    re.IGNORECASE,
-)
-_CODE_EXAMPLE_RE = re.compile(
-    r"\b(example|snippet|sample|implement|write|create|build|python|rust|typescript|sql|code|script|function)\b",
-    re.IGNORECASE,
-)
-_COMPARE_RE = re.compile(r"\b(compare|difference between|vs\.?|versus|pros and cons)\b", re.IGNORECASE)
-_EXPLAIN_RE = re.compile(r"\b(explain|what is|how does|how do|how to|why does|summarize|summary|overview)\b", re.IGNORECASE)
-_CREATIVE_RE = re.compile(r"\b(story|poem|creative|brainstorm|ideas|slogan|essay|dialogue)\b", re.IGNORECASE)
+_INTENT_GUIDANCE: Dict[PromptIntent, str] = {
+    "debugging": (
+        "Please identify the likely root cause, explain why it occurs concisely, "
+        "and provide a clean working fix with key edge cases noted."
+    ),
+    "refactoring": (
+        "Refactor for clarity, modularity, and maintainability while preserving behavior. "
+        "Briefly summarize the key improvements."
+    ),
+    "code_review": (
+        "Review for correctness, edge cases, performance, and security issues. "
+        "Prioritize findings by severity and suggest concrete fixes."
+    ),
+    "architecture_design": (
+        "Outline the recommended architecture, core components, data flow, and key trade-offs. "
+        "Keep the design practical and easy to maintain."
+    ),
+    "code_generation": (
+        "Provide clean, well-structured, runnable code with brief comments and a short usage note."
+    ),
+    "math_reasoning": (
+        "Show the step-by-step mathematical reasoning clearly, verify intermediate steps, "
+        "and state the final answer."
+    ),
+    "comparison": (
+        "Compare the key differences, trade-offs, and practical scenarios for choosing each option."
+    ),
+    "summarization": (
+        "Provide a concise summary highlighting the key takeaways, decisions, and important details."
+    ),
+    "data_extraction": (
+        "Extract the requested fields accurately in a clean structured format, "
+        "and note any missing or ambiguous values."
+    ),
+    "translation": (
+        "Provide an accurate, natural-sounding translation preserving tone and technical terms."
+    ),
+    "document_query": (
+        "Answer strictly based on the provided document context, citing specific sections or details, "
+        "and state clearly if anything is not covered."
+    ),
+    "explanation": (
+        "Explain clearly in plain language, cover the core steps or mechanism, "
+        "and include a concise practical example."
+    ),
+    "writing_editing": (
+        "Improve clarity, flow, and tone while preserving the original meaning and intent."
+    ),
+    "brainstorming": (
+        "Keep the tone natural and engaging with diverse, practical ideas and clear structure."
+    ),
+    "qa_factual": (
+        "Provide a direct, accurate answer first, followed by brief supporting context."
+    ),
+    "general_chat": (
+        "Provide a clear, accurate, and well-structured response. "
+        "If anything is ambiguous, state your assumptions briefly."
+    ),
+}
+
+_DEFAULT_ANALYZER = PromptAnalyzer()
 
 
-def _deterministic_enhance(raw_prompt: str) -> str:
-    """Clarify and structure prompts according to actual user intent without inventing facts."""
+def _deterministic_enhance(raw_prompt: str, analysis: Optional[PromptAnalysis] = None) -> str:
+    """Clarify and structure prompts using multi-dimensional PromptAnalysis without inventing facts."""
     cleaned = " ".join(raw_prompt.strip().split())
     if not cleaned:
         return ""
 
-    word_count = len(cleaned.split())
-    if word_count >= 35 or "\n" in raw_prompt.strip():
-        return cleaned
+    resolved = analysis or _DEFAULT_ANALYZER.analyze(raw_prompt)
+    if not resolved.should_enhance:
+        return raw_prompt.strip()
 
-    is_bug_fix = bool(_BUG_FIX_RE.search(cleaned))
-    is_code_example = bool(_CODE_EXAMPLE_RE.search(cleaned))
-    is_explain = bool(_EXPLAIN_RE.search(cleaned))
-
-    if is_bug_fix and not is_code_example:
-        return (
-            f"{cleaned}\n\n"
-            "Please identify the likely root cause, explain why it occurs concisely, "
-            "and provide a clean working fix with key edge cases noted."
-        )
-
-    if is_code_example and is_explain:
-        return (
-            f"{cleaned}\n\n"
+    # Special case: code generation + explanation combined (regardless of which scored higher)
+    intents_present = {resolved.primary_intent, *resolved.secondary_intents}
+    if {"code_generation", "explanation"}.issubset(intents_present):
+        guidance = (
             "Provide a clean, minimal, runnable code example first, followed by a clear "
             "step-by-step explanation of how the flow works."
         )
+    elif resolved.primary_intent == "general_chat" and resolved.word_count > 6:
+        return cleaned
+    else:
+        guidance = _INTENT_GUIDANCE[resolved.primary_intent]
 
-    if is_code_example:
-        return (
-            f"{cleaned}\n\n"
-            "Provide clean, well-structured, runnable code with brief comments and a short "
-            "usage note."
-        )
+    extras: list[str] = []
+    if resolved.detected_languages:
+        extras.append(f"Target language/stack: {', '.join(resolved.detected_languages)}.")
+    if "format:json" in resolved.constraints:
+        extras.append("Return valid JSON.")
+    elif "format:table" in resolved.constraints:
+        extras.append("Present the comparison or output as a clean Markdown table.")
+    if "concise" in resolved.constraints:
+        extras.append("Keep the response concise.")
 
-    if _COMPARE_RE.search(cleaned):
-        return (
-            f"{cleaned}\n\n"
-            "Compare the key differences, trade-offs, and practical scenarios for choosing each option."
-        )
-
-    if is_explain:
-        return (
-            f"{cleaned}\n\n"
-            "Explain clearly in plain language, cover the core steps or mechanism, "
-            "and include a concise practical example."
-        )
-
-    if _CREATIVE_RE.search(cleaned):
-        return (
-            f"{cleaned}\n\n"
-            "Keep the tone natural and engaging with clear structure and vivid details."
-        )
-
-    if word_count <= 6:
-        return (
-            f"{cleaned}\n\n"
-            "Provide a clear, accurate, and well-structured response. "
-            "If anything is ambiguous, state your assumptions briefly."
-        )
-
-    return cleaned
+    suffix = f"{guidance} {' '.join(extras)}".strip()
+    return f"{raw_prompt.strip()}\n\n{suffix}"
 
 
 class PromptEnhancer:
     """Generates enhanced prompt drafts and enforces mandatory human verification."""
+
+    def __init__(self, analyzer: Optional[PromptAnalyzer] = None) -> None:
+        self.analyzer = analyzer or PromptAnalyzer()
 
     def enhance(
         self,
@@ -117,11 +144,13 @@ class PromptEnhancer:
         *,
         provider: Optional[IModelProvider] = None,
         use_model: bool = False,
+        has_rag_context: bool = False,
     ) -> EnhancedPromptDraft:
-        """Create a pending-review draft. Never auto-dispatches to inference."""
+        """Create a pending-review draft with PromptAnalysis. Never auto-dispatches to inference."""
         original = raw_prompt.strip()
+        analysis = self.analyzer.analyze(original, has_rag_context=has_rag_context)
         method: Literal["deterministic", "model"] = "deterministic"
-        enhanced = _deterministic_enhance(original)
+        enhanced = _deterministic_enhance(original, analysis=analysis)
 
         if use_model and provider is not None and provider.health().get("loaded"):
             rewriter_prompt = (
@@ -144,6 +173,7 @@ class PromptEnhancer:
             status="pending_review",
             final_prompt=None,
             method=method,
+            analysis=analysis.to_dict(),
         )
 
     def resolve(
