@@ -59,7 +59,9 @@
       "../config/default.toml": "config/default.toml",
       "../database/*.py": "database/",
       "../database/*.sql": "database/",
-      "../database/migrations/*.sql": "database/migrations/"
+      "../database/migrations/*.sql": "database/migrations/",
+      "../shared/*": "shared/",
+      "../tael-core/tael_core/*.py": "tael-core/tael_core/"
     },
     "windows": {
       "nsis": {
