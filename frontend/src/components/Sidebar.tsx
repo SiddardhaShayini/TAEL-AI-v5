@@ -4,6 +4,7 @@ import {
   FileText,
   MessageSquare,
   Plus,
+  Search,
   Settings,
   Trash2,
 } from "lucide-react";
@@ -19,6 +20,7 @@ interface SidebarProps {
   onSelectSession: (sessionId: string) => void;
   onNewChat: () => void;
   onDeleteSession: (sessionId: string) => void;
+  onOpenSearch?: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: ViewTab; label: string; icon: typeof MessageSquare }> = [
@@ -37,6 +39,7 @@ export function Sidebar({
   onSelectSession,
   onNewChat,
   onDeleteSession,
+  onOpenSearch,
 }: SidebarProps) {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-secondary/30">
@@ -45,9 +48,16 @@ export function Sidebar({
           <h1 className="text-sm font-semibold tracking-tight">TAEL AI v5</h1>
           <p className="text-[11px] text-muted-foreground">Local-first Assistant</p>
         </div>
-        <Button size="icon" variant="outline" onClick={onNewChat} title="New Chat">
-          <Plus className="h-4 w-4" />
-        </Button>
+        <div className="flex items-center gap-1">
+          {onOpenSearch && (
+            <Button size="icon" variant="ghost" onClick={onOpenSearch} title="Search (Ctrl+K)">
+              <Search className="h-4 w-4" />
+            </Button>
+          )}
+          <Button size="icon" variant="outline" onClick={onNewChat} title="New Chat">
+            <Plus className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       <nav className="space-y-1 border-b border-border p-2">

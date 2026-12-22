@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   ChatSession,
   DocumentItem,
+  GlobalSearchResult,
   HardwareSnapshot,
   LocalModelInfo,
   MemoryItem,
@@ -190,6 +191,18 @@ export const taelIpc = {
   searchRag: async (query: string, topK = 4): Promise<RagHit[]> => {
     const res = await safeInvoke<{ hits: RagHit[] }>("rag_search", { query, topK });
     return res.hits ?? [];
+  },
+  globalSearch: async (
+    query: string,
+    scope: "all" | "documents" | "chats" | "memories" = "all",
+    limit = 12
+  ): Promise<GlobalSearchResult[]> => {
+    const res = await safeInvoke<{ results: GlobalSearchResult[] }>("global_search", {
+      query,
+      scope,
+      limit,
+    });
+    return res.results ?? [];
   },
   pickDocumentFile: async (): Promise<string | null> => {
     return safeInvoke<string | null>("pick_document_file");

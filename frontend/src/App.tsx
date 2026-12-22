@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, AlertTriangle, X } from "lucide-react";
 import { ChatView } from "@/components/ChatView";
 import { DocumentsView } from "@/components/DocumentsView";
+import { GlobalSearchModal } from "@/components/GlobalSearchModal";
 import { MemoryView } from "@/components/MemoryView";
 import { ModelsView, SettingsView } from "@/components/ModelsSettingsView";
 import { Sidebar } from "@/components/Sidebar";
@@ -51,6 +52,7 @@ export default function App() {
   const [hardware, setHardware] = useState<HardwareSnapshot | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [tomlConfig, setTomlConfig] = useState<Record<string, unknown> | null>(null);
   const [adaptiveSettings, setAdaptiveSettings] = useState<AdaptiveSettings>({
     adaptiveEnabled: true,
@@ -65,6 +67,17 @@ export default function App() {
   const sessionLoadSeqRef = useRef(0);
   const activeSessionRef = useRef<string | null>(null);
   activeSessionRef.current = activeSessionId;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const refreshWorkspace = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -338,6 +351,18 @@ export default function App() {
         onSelectSession={(sid) => void handleSelectSession(sid)}
         onNewChat={handleNewChat}
         onDeleteSession={(sid) => void handleDeleteSession(sid)}
+        onOpenSearch={() => setSearchOpen(true)}
+      />
+
+      <GlobalSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onSelectSession={(sid) => {
+          setActiveTab("chat");
+          void handleSelectSession(sid);
+        }}
+        onSelectDocumentsTab={() => setActiveTab("documents")}
+        onSelectMemoryTab={() => setActiveTab("memory")}
       />
 
       <div className="flex flex-1 flex-col overflow-hidden">
