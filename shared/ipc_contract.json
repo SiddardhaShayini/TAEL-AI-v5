@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "transport": "stdio-json-lines",
+  "commands": [
+    "load",
+    "unload",
+    "health",
+    "statistics",
+    "stream",
+    "cancel",
+    "enhance_prompt",
+    "resolve_prompt",
+    "detect_params",
+    "hardware_status",
+    "memory_get_settings",
+    "memory_set_settings",
+    "memory_list",
+    "memory_add",
+    "memory_update",
+    "memory_delete",
+    "session_create",
+    "session_list",
+    "session_messages",
+    "session_add_message",
+    "session_delete",
+    "settings_get_all",
+    "settings_set",
+    "rag_ingest",
+    "rag_search",
+    "rag_list_documents",
+    "rag_delete_document",
+    "rag_unload_embedder",
+    "shutdown"
+  ],
+  "events": [
+    "ok",
+    "token",
+    "done",
+    "error",
+    "hardware",
+    "hardware_warning"
+  ]
+}
