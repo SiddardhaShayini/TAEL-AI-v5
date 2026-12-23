@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Cpu, Download, FolderOpen, Info, RefreshCw, RotateCcw } from "lucide-react";
+import { Cpu, Download, FolderOpen, Info, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { taelIpc } from "@/lib/ipc";
 import type { AdaptiveSettings, GgufMetadata, LocalModelInfo, ModelHealth } from "@/types/tael";
@@ -144,9 +144,16 @@ interface SettingsViewProps {
   onChange: (next: AdaptiveSettings) => void;
   tomlConfig: Record<string, unknown> | null;
   onResetDefaults?: () => Promise<void>;
+  onWipeAllData?: () => Promise<void>;
 }
 
-export function SettingsView({ settings, onChange, tomlConfig, onResetDefaults }: SettingsViewProps) {
+export function SettingsView({
+  settings,
+  onChange,
+  tomlConfig,
+  onResetDefaults,
+  onWipeAllData,
+}: SettingsViewProps) {
   const [diagStatus, setDiagStatus] = useState<string | null>(null);
   return (
     <div className="h-full overflow-y-auto p-6">
@@ -289,6 +296,34 @@ export function SettingsView({ settings, onChange, tomlConfig, onResetDefaults }
             <Button size="sm" variant="outline" onClick={() => void onResetDefaults()}>
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Defaults
+            </Button>
+          </div>
+        )}
+
+        {onWipeAllData && (
+          <div className="flex items-center justify-between rounded-md border border-border p-4 text-xs">
+            <div>
+              <p className="font-medium">Wipe All Local Data</p>
+              <p className="text-muted-foreground">
+                Permanently deletes all local chats, memories, documents, and vector indexes.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-red-600 hover:bg-red-500/10"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Permanently delete ALL local chats, memories, documents, and vectors? This cannot be undone."
+                  )
+                ) {
+                  void onWipeAllData();
+                }
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Wipe All Data
             </Button>
           </div>
         )}

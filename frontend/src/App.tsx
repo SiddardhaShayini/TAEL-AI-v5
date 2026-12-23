@@ -325,6 +325,19 @@ export default function App() {
     setMemoryNotice("Settings reset to config/default.toml defaults.");
   };
 
+  const handleWipeAllData = async () => {
+    const wiped = await taelIpc.wipeAllData();
+    if (wiped) {
+      setSessions([]);
+      setActiveSessionId(null);
+      setMessages([]);
+      setMemories([]);
+      setDocuments([]);
+      setFocusedDocument(null);
+      setMemoryNotice("All local chats, memories, documents, and vectors have been wiped.");
+    }
+  };
+
   const handleLoadModel = async (filePath?: string) => {
     setModelBusy(true);
     setAppError(null);
@@ -533,6 +546,7 @@ export default function App() {
               onChange={handleUpdateAdaptive}
               tomlConfig={tomlConfig}
               onResetDefaults={handleResetDefaults}
+              onWipeAllData={handleWipeAllData}
             />
           )}
         </div>

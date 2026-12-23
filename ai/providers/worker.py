@@ -24,6 +24,7 @@ from ai.models.gguf_inspector import inspect_gguf
 from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
 from ai.rag import RagPipeline
+from ai.security import PermissionDeniedError, PermissionGate, UnsafePathError, validate_safe_local_path
 from config import load_config
 from config.config_loader import DATA_ROOT, PROJECT_ROOT
 from database import DatabaseManager
@@ -88,6 +89,7 @@ def main() -> int:
     rag_pipeline = RagPipeline(db, cfg, hardware_monitor=hw_monitor)
     memory_mgr.embedder = rag_pipeline.embedder
     budgeter = ResourceBudgeter(hw_monitor, cfg)
+    perm_gate = PermissionGate(db)
     engine = AIEngine(cfg, hardware_monitor=hw_monitor)
     drafts: Dict[str, EnhancedPromptDraft] = {}
     gen_thread: threading.Thread | None = None
@@ -303,7 +305,12 @@ def main() -> int:
                     )
                     _emit({"type": "ok", "id": req_id, "settings": db.settings.list_all(), "memory_settings": updated_mem.to_dict()})
                 elif cmd == "rag_ingest":
-                    ingest_path = Path(str(req.get("file_path", "")))
+                    try:
+                        ingest_path = validate_safe_local_path(str(req.get("file_path", "")))
+                        perm_gate.require("document_ingest", scope=str(ingest_path))
+                    except (UnsafePathError, PermissionDeniedError) as sec_exc:
+                        _emit_error(req_id, "TAEL_ERR_INVALID_INPUT", str(sec_exc))
+                        continue
                     budget = budgeter.check_rag_ingest(ingest_path)
                     if not budget.allowed:
                         _emit_error(req_id, budget.error_code or "TAEL_ERR_RAG_PAUSED", budget.message)
@@ -339,6 +346,28 @@ def main() -> int:
                 elif cmd == "diagnostics_export":
                     out_path = export_diagnostics_bundle(DATA_ROOT, cfg, hw_monitor, provider)
                     _emit({"type": "ok", "id": req_id, "path": str(out_path)})
+                elif cmd == "data_wipe_all":
+                    if not bool(req.get("confirm", False)):
+                        _emit_error(req_id, "TAEL_ERR_INVALID_INPUT", "Explicit confirm=true is required to wipe all data.")
+                        continue
+                    memory_mgr.close_session_cleanup()
+                    for tbl in (
+                        "embeddings",
+                        "memory_embeddings",
+                        "document_chunks",
+                        "documents",
+                        "messages",
+                        "chat_sessions",
+                        "memories",
+                        "prompt_history",
+                        "statistics",
+                    ):
+                        db.conn.execute(f"DELETE FROM {tbl}")  # type: ignore[union-attr]
+                    db.conn.commit()  # type: ignore[union-attr]
+                    db.audit_log.record("wipe_all_data", "allow_once", tool_name="wipe_all_data", detail="User confirmed full local data wipe")
+                    _emit({"type": "ok", "id": req_id, "wiped": True})
+                elif cmd == "audit_list":
+                    _emit({"type": "ok", "id": req_id, "entries": db.audit_log.list_recent(limit=int(req.get("limit", 30)))})
                 elif cmd == "stream":
                     if gen_thread is not None and gen_thread.is_alive():
                         _emit({"type": "error", "id": req_id, "error": "Generation already in progress"})

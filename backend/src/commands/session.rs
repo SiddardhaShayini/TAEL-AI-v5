@@ -147,3 +147,21 @@ pub async fn settings_reset(
 ) -> Result<Value, String> {
     run_session_cmd(app, runtime, "settings_reset", json!({})).await
 }
+
+#[tauri::command]
+pub async fn data_wipe_all(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    confirm: bool,
+) -> Result<Value, String> {
+    run_session_cmd(app, runtime, "data_wipe_all", json!({ "confirm": confirm })).await
+}
+
+#[tauri::command]
+pub async fn audit_list(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    limit: Option<u32>,
+) -> Result<Value, String> {
+    run_session_cmd(app, runtime, "audit_list", json!({ "limit": limit.unwrap_or(30) })).await
+}
