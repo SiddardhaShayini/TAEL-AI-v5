@@ -18,7 +18,7 @@ This guide gets you running **TAEL AI v5** locally on Windows 11 (target baselin
 
 ---
 
-## Option 1: Using the Windows Installer (`v5.0.0`)
+## Option 1: Using the Windows Installer (`v5.1.0` / `v5.0.0`)
 
 1. Download and run `TAEL AI_5.0.0_x64-setup.exe` (or `TAEL AI_5.0.0_x64_en-US.msi`) from the [v5.0.0 Release](https://github.com/SiddardhaShayini/TAEL-AI-v5/releases/tag/v5.0.0).
    - *Note:* `BAAI/bge-small-en-v1.5` ONNX embeddings are bundled inside the installer. The 2.00 GB `.gguf` LLM is kept separate due to NSIS and GitHub Releases' 2 GiB file-size limit.
@@ -51,8 +51,10 @@ This guide gets you running **TAEL AI v5** locally on Windows 11 (target baselin
 
 ## Using TAEL AI v5
 
-- **Chat & Prompt Enhancement:** Type a prompt and review the editable **Enhanced Prompt Preview** before clicking **Approve & Send**, **Send Edited**, or **Use Original**. You can toggle Prompt Enhancement or Adaptive Parameters in **Settings**.
-- **Local Documents & RAG:** Click **Upload File** inside Chat (or **Browse...** / drag-and-drop in the **Documents** tab) to index PDFs, Markdown, text files, or images. Uploading in Chat sets a **`Focused: <filename> ×`** chip so queries like *"summarize it"* target that document.
+- **Chat & Prompt Enhancement:** Type a prompt and review the editable **Enhanced Prompt Preview** (with Intent, Complexity, and Stack analysis badges) before clicking **Approve & Send**, **Send Edited**, or **Use Original**. You can toggle Prompt Enhancement or Adaptive Parameters in **Settings**, or click **Remember** on any message to save it directly.
+- **Local Documents & Hybrid RAG:** Click **Upload File** inside Chat (or **Browse...** / drag-and-drop in the **Documents** tab) to index PDFs, DOCX, Markdown, code, text files, or images using hybrid FTS5 + `sqlite-vec` search with page citations. Uploading in Chat sets a **`Focused: <filename> ×`** chip so queries target that document.
+- **Global Search (`Ctrl+K`):** Press `Ctrl+K` (or click the search icon in the sidebar) to search across Documents, Chats, and Memories.
+- **Keyboard Shortcuts:** `Ctrl+N` (New Chat), `Ctrl+K` (Global Search), `Esc` (Stop Generation).
 - **Memory & Privacy:** In the **Memory** tab, toggle **Remember Chats** (default `ON`), **Remember Personal Information** (default `OFF`), and **Remember Long-Term Memories** (default `OFF`) independently.
 - **Hardware Monitoring:** The footer status pill shows live RAM RSS, free RAM, CPU %, degradation tier, and token speed (`tok/s`).
 
@@ -61,12 +63,12 @@ This guide gets you running **TAEL AI v5** locally on Windows 11 (target baselin
 ## Running Tests
 
 ```powershell
-# Python unit & integration tests
-python -m unittest tests/test_phase1.py tests/test_phase2.py tests/test_phase3.py tests/test_phase4.py tests/test_phase5.py tests/test_phase6.py tests/test_phase7.py tests/test_phase9.py -v
+# Recommended: sequential 8 GB RAM-safe full test runner
+.\tools\test_all.ps1
 
-# Frontend typecheck & build
+# Or run individual stages:
+python tools/lint_boundaries.py
+python -m unittest discover -s tests -v
 npm --prefix frontend run build
-
-# Rust backend tests
 cargo test --manifest-path backend/Cargo.toml --offline -j 2
 ```
