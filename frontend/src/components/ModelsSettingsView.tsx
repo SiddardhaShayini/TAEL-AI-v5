@@ -1,4 +1,5 @@
-import { Cpu, FolderOpen, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { Cpu, Download, FolderOpen, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { taelIpc } from "@/lib/ipc";
 import type { AdaptiveSettings, LocalModelInfo, ModelHealth } from "@/types/tael";
@@ -115,6 +116,7 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({ settings, onChange, tomlConfig }: SettingsViewProps) {
+  const [diagStatus, setDiagStatus] = useState<string | null>(null);
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-3xl space-y-6">
@@ -217,6 +219,32 @@ export function SettingsView({ settings, onChange, tomlConfig }: SettingsViewPro
               className="w-full"
             />
           </label>
+        </div>
+
+        <div className="space-y-2 rounded-md border border-border p-4 text-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium">Diagnostics &amp; Support Bundle</p>
+              <p className="text-muted-foreground">
+                Exports hardware, model health, and recent logs. Chats and memories are excluded.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setDiagStatus("Exporting...");
+                void taelIpc
+                  .exportDiagnostics()
+                  .then((path) => setDiagStatus(`Saved redacted bundle: ${path}`))
+                  .catch((err) => setDiagStatus(`Export failed: ${String(err)}`));
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Diagnostics
+            </Button>
+          </div>
+          {diagStatus && <p className="text-[11px] text-muted-foreground">{diagStatus}</p>}
         </div>
 
         {tomlConfig && (

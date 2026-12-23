@@ -13,9 +13,11 @@ import sys
 import threading
 from typing import Any, Dict
 
+from ai.diagnostics import export_diagnostics_bundle
 from ai.engine import AIEngine
 from ai.enhancement import EnhancedPromptDraft
-from ai.hardware import DegradationPolicy, HardwareMonitor, HardwareSnapshot
+from ai.errors import build_error_envelope
+from ai.hardware import DegradationPolicy, HardwareMonitor, HardwareSnapshot, ResourceBudgeter
 from ai.logging_config import setup_logging
 from ai.memory import MemoryManager
 from ai.providers.base import GenerationConfig
@@ -32,6 +34,25 @@ def _emit(payload: Dict[str, Any]) -> None:
     with _EMIT_LOCK:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
         sys.stdout.flush()
+
+
+def _emit_error(
+    req_id: Any,
+    code: str,
+    detail: str = "",
+    *,
+    session_id: Any = None,
+) -> None:
+    env = build_error_envelope(code, detail=detail)
+    payload: Dict[str, Any] = {
+        "type": "error",
+        "id": req_id,
+        "error": detail or env.message,
+        "error_envelope": env.to_dict(),
+    }
+    if session_id is not None:
+        payload["session_id"] = session_id
+    _emit(payload)
 
 
 def main() -> int:
@@ -65,6 +86,7 @@ def main() -> int:
     )
     rag_pipeline = RagPipeline(db, cfg, hardware_monitor=hw_monitor)
     memory_mgr.embedder = rag_pipeline.embedder
+    budgeter = ResourceBudgeter(hw_monitor, cfg)
     engine = AIEngine(cfg, hardware_monitor=hw_monitor)
     drafts: Dict[str, EnhancedPromptDraft] = {}
     gen_thread: threading.Thread | None = None
@@ -117,6 +139,10 @@ def main() -> int:
                             candidate = DATA_ROOT / candidate
                         elif (PROJECT_ROOT / candidate).is_file():
                             candidate = PROJECT_ROOT / candidate
+                    budget = budgeter.check_model_load(candidate)
+                    if not budget.allowed:
+                        _emit_error(req_id, budget.error_code or "TAEL_ERR_RAM_PRESSURE", budget.message)
+                        continue
                     provider.load(str(candidate), cfg)
                     _emit({"type": "ok", "id": req_id, "health": provider.health(), "statistics": provider.statistics()})
                 elif cmd == "enhance_prompt":
@@ -247,7 +273,12 @@ def main() -> int:
                     row = db.settings.set(key, val)
                     _emit({"type": "ok", "id": req_id, "setting": row})
                 elif cmd == "rag_ingest":
-                    res = rag_pipeline.ingest_file(str(req.get("file_path", "")))
+                    ingest_path = Path(str(req.get("file_path", "")))
+                    budget = budgeter.check_rag_ingest(ingest_path)
+                    if not budget.allowed:
+                        _emit_error(req_id, budget.error_code or "TAEL_ERR_RAG_PAUSED", budget.message)
+                        continue
+                    res = rag_pipeline.ingest_file(ingest_path)
                     _emit({"type": "ok", "id": req_id, "document": asdict(res)})
                 elif cmd == "rag_search":
                     hits = rag_pipeline.retrieve(
@@ -275,6 +306,9 @@ def main() -> int:
                 elif cmd == "rag_unload_embedder":
                     rag_pipeline.unload_embedder()
                     _emit({"type": "ok", "id": req_id, "unloaded": True})
+                elif cmd == "diagnostics_export":
+                    out_path = export_diagnostics_bundle(DATA_ROOT, cfg, hw_monitor, provider)
+                    _emit({"type": "ok", "id": req_id, "path": str(out_path)})
                 elif cmd == "stream":
                     if gen_thread is not None and gen_thread.is_alive():
                         _emit({"type": "error", "id": req_id, "error": "Generation already in progress"})

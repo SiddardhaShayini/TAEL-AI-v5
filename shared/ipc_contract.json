@@ -31,6 +31,7 @@
     "rag_list_documents",
     "rag_delete_document",
     "rag_unload_embedder",
+    "diagnostics_export",
     "shutdown"
   ],
   "events": [
