@@ -70,6 +70,21 @@ def check_shared_contracts(repo_root: Path = REPO_ROOT) -> List[str]:
         if missing:
             errors.append(f"Commands in shared/ipc_contract.json missing from worker.py: {missing}")
 
+    # Verify every Python subpackage under ai/ is bundled in backend/tauri.conf.json
+    tauri_conf = repo_root / "backend" / "tauri.conf.json"
+    ai_dir = repo_root / "ai"
+    if tauri_conf.is_file() and ai_dir.is_dir():
+        conf_data = json.loads(tauri_conf.read_text(encoding="utf-8"))
+        resources = conf_data.get("bundle", {}).get("resources", {})
+        bundled_targets = set(resources.values())
+        for sub in sorted(ai_dir.iterdir()):
+            if sub.is_dir() and (sub / "__init__.py").is_file():
+                expected_target = f"ai/{sub.name}/"
+                if expected_target not in bundled_targets:
+                    errors.append(
+                        f"Python package 'ai/{sub.name}' is missing from backend/tauri.conf.json bundle.resources"
+                    )
+
     return errors
 
 
