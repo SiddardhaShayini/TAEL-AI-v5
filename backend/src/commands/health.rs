@@ -1,9 +1,14 @@
 //! Basic health-check IPC commands (`ping` and `db_health`).
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use serde::Serialize;
-use tauri::State;
+use serde_json::{json, Value};
+use tauri::{AppHandle, State};
 
 use crate::database::DatabaseState;
+use crate::model_runtime::ModelRuntimeState;
 
 #[derive(Debug, Serialize)]
 pub struct HealthResponse {
@@ -63,4 +68,18 @@ pub fn db_health(state: State<'_, DatabaseState>) -> Result<DbHealthResponse, St
         table_count,
         db_path: state.db_path.display().to_string(),
     })
+}
+
+/// Export a redacted diagnostics bundle (hardware, model health, log tail; no user chats/memories).
+#[tauri::command]
+pub async fn export_diagnostics(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+) -> Result<Value, String> {
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        inner.request(Some(app), "diagnostics_export", json!({}), Duration::from_secs(10))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }

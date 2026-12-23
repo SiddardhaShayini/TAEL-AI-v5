@@ -221,6 +221,10 @@ export const taelIpc = {
   getHardwareStatus: async (): Promise<{ snapshot: HardwareSnapshot }> => {
     return safeInvoke("hardware_status");
   },
+  exportDiagnostics: async (): Promise<string> => {
+    const res = await safeInvoke<{ path: string }>("export_diagnostics");
+    return res.path;
+  },
 
   // Event Listeners
   onToken: (cb: (payload: { token: string; session_id?: string | null }) => void): Promise<UnlistenFn> =>
@@ -235,4 +239,6 @@ export const taelIpc = {
     listen<{ error: string; session_id?: string | null }>("llm://error", (e) => cb(e.payload)),
   onHardware: (cb: (snapshot: HardwareSnapshot) => void): Promise<UnlistenFn> =>
     listen<{ snapshot: HardwareSnapshot }>("hardware://telemetry", (e) => cb(e.payload.snapshot)),
+  onWorkerCrashed: (cb: () => void): Promise<UnlistenFn> =>
+    listen("worker://crashed", () => cb()),
 };

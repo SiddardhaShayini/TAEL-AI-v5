@@ -194,6 +194,28 @@ fn spawn_worker(
                 _ => {}
             }
         }
+        // Drain any in-flight synchronous callers immediately on unexpected worker EOF.
+        let mut drained = false;
+        if let Ok(mut map) = pending_reader.lock() {
+            for (_, tx) in map.drain() {
+                let _ = tx.send(json!({
+                    "type": "error",
+                    "error": "Python AI worker exited unexpectedly.",
+                    "error_envelope": {
+                        "code": "TAEL_ERR_IPC_TIMEOUT",
+                        "message": "The local AI worker exited unexpectedly.",
+                        "recoverable": true,
+                        "user_action": "Retry your request; TAEL will respawn the worker automatically."
+                    }
+                }));
+                drained = true;
+            }
+        }
+        if let Some(app) = &app_handle {
+            if drained {
+                let _ = app.emit("worker://crashed", json!({ "recoverable": true }));
+            }
+        }
     });
 
     Ok(WorkerHandle {

@@ -166,6 +166,10 @@ export default function App() {
         }
       }),
       taelIpc.onHardware((snap) => setHardware(snap)),
+      taelIpc.onWorkerCrashed(() => {
+        setIsGenerating(false);
+        setAppError("Local AI worker exited unexpectedly. Retry your request to respawn automatically.");
+      }),
     ]).then((fns) => {
       if (aborted) {
         fns.forEach((fn) => fn());
