@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Cpu, Download, FolderOpen, RefreshCw } from "lucide-react";
+import { Cpu, Download, FolderOpen, Info, RefreshCw, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { taelIpc } from "@/lib/ipc";
-import type { AdaptiveSettings, LocalModelInfo, ModelHealth } from "@/types/tael";
+import type { AdaptiveSettings, GgufMetadata, LocalModelInfo, ModelHealth } from "@/types/tael";
 
 interface ModelsViewProps {
   models: LocalModelInfo[];
@@ -21,6 +21,7 @@ export function ModelsView({
   onLoadModel,
   onUnloadModel,
 }: ModelsViewProps) {
+  const [inspected, setInspected] = useState<Record<string, GgufMetadata>>({});
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-3xl space-y-6">
@@ -91,19 +92,48 @@ export function ModelsView({
                       </p>
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={isCurrent ? "secondary" : "default"}
-                    disabled={busy || isCurrent}
-                    onClick={() => onLoadModel(m.file_path)}
-                  >
-                    {isCurrent ? "Loaded" : busy ? "Loading..." : "Load"}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        void taelIpc.inspectModel(m.file_path).then((meta) =>
+                          setInspected((prev) => ({ ...prev, [m.id]: meta }))
+                        );
+                      }}
+                      title="Inspect GGUF metadata & RAM fit"
+                    >
+                      <Info className="h-3.5 w-3.5" />
+                      Inspect
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={isCurrent ? "secondary" : "default"}
+                      disabled={busy || isCurrent}
+                      onClick={() => onLoadModel(m.file_path)}
+                    >
+                      {isCurrent ? "Loaded" : busy ? "Loading..." : "Load"}
+                    </Button>
+                  </div>
                 </div>
               );
             })
           )}
         </div>
+
+        {Object.values(inspected).length > 0 && (
+          <div className="space-y-2 rounded-md border border-border p-4 text-xs">
+            <h3 className="font-semibold">GGUF Inspection</h3>
+            {Object.values(inspected).map((meta) => (
+              <p key={meta.file_path} className="text-muted-foreground">
+                <span className="font-medium text-foreground">{meta.filename}</span> &bull;{" "}
+                {meta.architecture} &bull; {meta.quantization} &bull; ctx={meta.context_length} &bull;
+                Est. RAM ~{meta.estimated_ram_mb} MB
+              </p>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -113,9 +143,10 @@ interface SettingsViewProps {
   settings: AdaptiveSettings;
   onChange: (next: AdaptiveSettings) => void;
   tomlConfig: Record<string, unknown> | null;
+  onResetDefaults?: () => Promise<void>;
 }
 
-export function SettingsView({ settings, onChange, tomlConfig }: SettingsViewProps) {
+export function SettingsView({ settings, onChange, tomlConfig, onResetDefaults }: SettingsViewProps) {
   const [diagStatus, setDiagStatus] = useState<string | null>(null);
   return (
     <div className="h-full overflow-y-auto p-6">
@@ -246,6 +277,21 @@ export function SettingsView({ settings, onChange, tomlConfig }: SettingsViewPro
           </div>
           {diagStatus && <p className="text-[11px] text-muted-foreground">{diagStatus}</p>}
         </div>
+
+        {onResetDefaults && (
+          <div className="flex items-center justify-between rounded-md border border-border p-4 text-xs">
+            <div>
+              <p className="font-medium">Reset Settings to Defaults</p>
+              <p className="text-muted-foreground">
+                Restores adaptive parameters and memory privacy switches to `config/default.toml`.
+              </p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void onResetDefaults()}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Defaults
+            </Button>
+          </div>
+        )}
 
         {tomlConfig && (
           <div className="space-y-2">

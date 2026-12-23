@@ -252,6 +252,22 @@ pub async fn hardware_status(
     run_worker_cmd(app, runtime, "hardware_status", json!({}), Duration::from_secs(5)).await
 }
 
+#[tauri::command]
+pub async fn model_inspect(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    model_path: Option<String>,
+) -> Result<Value, String> {
+    run_worker_cmd(
+        app,
+        runtime,
+        "model_inspect",
+        json!({ "model_path": model_path }),
+        Duration::from_secs(10),
+    )
+    .await
+}
+
 /// Open a native OS file picker for selecting any local .gguf model file.
 #[tauri::command]
 pub async fn pick_gguf_file() -> Result<Option<String>, String> {

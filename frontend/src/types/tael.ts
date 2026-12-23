@@ -96,6 +96,19 @@ export interface LocalModelInfo {
   size_mb: number;
 }
 
+export interface GgufMetadata {
+  file_path: string;
+  filename: string;
+  valid_gguf: boolean;
+  version: number;
+  architecture: string;
+  model_name: string;
+  quantization: string;
+  context_length: number;
+  file_size_mb: number;
+  estimated_ram_mb: number;
+}
+
 export interface ModelHealth {
   loaded: boolean;
   generating: boolean;

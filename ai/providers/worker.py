@@ -20,6 +20,7 @@ from ai.errors import build_error_envelope
 from ai.hardware import DegradationPolicy, HardwareMonitor, HardwareSnapshot, ResourceBudgeter
 from ai.logging_config import setup_logging
 from ai.memory import MemoryManager
+from ai.models.gguf_inspector import inspect_gguf
 from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
 from ai.rag import RagPipeline
@@ -145,6 +146,16 @@ def main() -> int:
                         continue
                     provider.load(str(candidate), cfg)
                     _emit({"type": "ok", "id": req_id, "health": provider.health(), "statistics": provider.statistics()})
+                elif cmd == "model_inspect":
+                    raw_path = str(req.get("model_path") or cfg["model"]["default_file"])
+                    candidate = Path(raw_path)
+                    if not candidate.is_absolute():
+                        if (DATA_ROOT / candidate).is_file():
+                            candidate = DATA_ROOT / candidate
+                        elif (PROJECT_ROOT / candidate).is_file():
+                            candidate = PROJECT_ROOT / candidate
+                    meta = inspect_gguf(candidate, default_ctx=int(cfg["model"].get("context_length", 4096)))
+                    _emit({"type": "ok", "id": req_id, "metadata": meta.to_dict()})
                 elif cmd == "enhance_prompt":
                     raw_prompt = str(req.get("prompt", ""))
                     use_model = bool(req.get("use_model", False))
@@ -265,6 +276,14 @@ def main() -> int:
                 elif cmd == "session_delete":
                     sid = str(req.get("session_id", ""))
                     _emit({"type": "ok", "id": req_id, "deleted": memory_mgr.delete_session(sid)})
+                elif cmd == "session_rename":
+                    sid = str(req.get("session_id", ""))
+                    title = str(req.get("title", ""))
+                    _emit({"type": "ok", "id": req_id, "session": memory_mgr.rename_session(sid, title)})
+                elif cmd == "session_export":
+                    sid = str(req.get("session_id", ""))
+                    fmt = str(req.get("format", "markdown"))
+                    _emit({"type": "ok", "id": req_id, "content": memory_mgr.export_session(sid, fmt=fmt), "format": fmt})
                 elif cmd == "settings_get_all":
                     _emit({"type": "ok", "id": req_id, "settings": db.settings.list_all(), "config": cfg})
                 elif cmd == "settings_set":
@@ -272,6 +291,17 @@ def main() -> int:
                     val = str(req.get("value", ""))
                     row = db.settings.set(key, val)
                     _emit({"type": "ok", "id": req_id, "setting": row})
+                elif cmd == "settings_reset":
+                    defaults_cfg = load_config(user_path=None)
+                    db.settings.set("ai.adaptive_enabled", str(bool(defaults_cfg["adaptive_parameters"].get("enabled", True))).lower())
+                    db.settings.set("ai.prompt_enhancement_enabled", str(bool(defaults_cfg["prompt_enhancement"].get("enabled", True))).lower())
+                    mem_defaults = defaults_cfg["memory"]
+                    updated_mem = memory_mgr.update_settings(
+                        remember_chats=bool(mem_defaults.get("remember_chats", True)),
+                        remember_personal_info=bool(mem_defaults.get("remember_personal_info", False)),
+                        remember_long_term=bool(mem_defaults.get("remember_long_term", False)),
+                    )
+                    _emit({"type": "ok", "id": req_id, "settings": db.settings.list_all(), "memory_settings": updated_mem.to_dict()})
                 elif cmd == "rag_ingest":
                     ingest_path = Path(str(req.get("file_path", "")))
                     budget = budgeter.check_rag_ingest(ingest_path)

@@ -24,6 +24,7 @@ pub fn run() {
             commands::health::db_health,
             commands::health::export_diagnostics,
             commands::model::model_list,
+            commands::model::model_inspect,
             commands::model::model_load,
             commands::model::model_stream,
             commands::model::model_cancel,
@@ -52,8 +53,11 @@ pub fn run() {
             commands::session::session_messages,
             commands::session::session_add_message,
             commands::session::session_delete,
+            commands::session::session_rename,
+            commands::session::session_export,
             commands::session::settings_get_all,
             commands::session::settings_set,
+            commands::session::settings_reset,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {

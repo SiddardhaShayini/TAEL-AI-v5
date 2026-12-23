@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   ChatSession,
   DocumentItem,
+  GgufMetadata,
   GlobalSearchResult,
   HardwareSnapshot,
   LocalModelInfo,
@@ -68,6 +69,23 @@ export const taelIpc = {
   deleteSession: async (sessionId: string): Promise<void> => {
     await safeInvoke("session_delete", { sessionId });
   },
+  renameSession: async (sessionId: string, title: string): Promise<ChatSession | null> => {
+    const res = await safeInvoke<{ session: ChatSession | null }>("session_rename", {
+      sessionId,
+      title,
+    });
+    return res.session ?? null;
+  },
+  exportSession: async (
+    sessionId: string,
+    format: "markdown" | "json" = "markdown"
+  ): Promise<string> => {
+    const res = await safeInvoke<{ content: string }>("session_export", {
+      sessionId,
+      format,
+    });
+    return res.content ?? "";
+  },
 
   // Prompt Enhancement & Model Inference
   enhancePrompt: async (prompt: string): Promise<PromptDraft> => {
@@ -118,6 +136,12 @@ export const taelIpc = {
   // Models
   listModels: async (): Promise<LocalModelInfo[]> => {
     return safeInvoke<LocalModelInfo[]>("model_list");
+  },
+  inspectModel: async (modelPath?: string): Promise<GgufMetadata> => {
+    const res = await safeInvoke<{ metadata: GgufMetadata }>("model_inspect", {
+      modelPath: modelPath ?? null,
+    });
+    return res.metadata;
   },
   loadModel: async (modelPath?: string): Promise<ModelHealth> => {
     const res = await safeInvoke<{ health: ModelHealth }>("model_load", {
@@ -217,6 +241,9 @@ export const taelIpc = {
   },
   setSetting: async (key: string, value: string): Promise<void> => {
     await safeInvoke("settings_set", { key, value });
+  },
+  resetSettings: async (): Promise<{ memory_settings: MemorySettings }> => {
+    return safeInvoke("settings_reset");
   },
   getHardwareStatus: async (): Promise<{ snapshot: HardwareSnapshot }> => {
     return safeInvoke("hardware_status");

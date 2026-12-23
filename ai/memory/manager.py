@@ -223,6 +223,45 @@ class MemoryManager:
         db_removed = self.db.sessions.delete(session_id)
         return ephemeral_removed or db_removed
 
+    def rename_session(self, session_id: str, title: str) -> Optional[Dict[str, Any]]:
+        """Rename an active ephemeral or persisted chat session."""
+        cleaned = " ".join(title.strip().split())[:120]
+        if not cleaned:
+            return None
+        if session_id in self._ephemeral_sessions:
+            self._ephemeral_sessions[session_id]["title"] = cleaned
+            return dict(self._ephemeral_sessions[session_id])
+        return self.db.sessions.update(session_id, title=cleaned)
+
+    def export_session(self, session_id: str, fmt: str = "markdown") -> str:
+        """Export a session's messages as Markdown or JSON."""
+        import json as _json
+
+        title = "TAEL Chat"
+        if session_id in self._ephemeral_sessions:
+            title = str(self._ephemeral_sessions[session_id].get("title", title))
+        else:
+            row = self.db.sessions.get(session_id)
+            if row:
+                title = str(row.get("title", title))
+
+        messages = self.get_conversation_history(session_id, limit=500)
+        if fmt.lower() == "json":
+            return _json.dumps(
+                {"session_id": session_id, "title": title, "messages": messages},
+                indent=2,
+                ensure_ascii=False,
+            )
+
+        lines = [f"# {title}", ""]
+        for m in messages:
+            role_label = m.get("role", "user").capitalize()
+            lines.append(f"## {role_label}")
+            lines.append("")
+            lines.append(m.get("content", ""))
+            lines.append("")
+        return "\n".join(lines).strip() + "\n"
+
     # ------------------------------------------------------------------
     # Tier 3: Personal & Long-Term Memory (strictly gated)
     # ------------------------------------------------------------------

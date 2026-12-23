@@ -73,11 +73,16 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        handleNewChat();
+      } else if (e.key === "Escape" && isGenerating) {
+        void taelIpc.cancelGeneration().finally(() => setIsGenerating(false));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [isGenerating]);
 
   const refreshWorkspace = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -284,6 +289,42 @@ export default function App() {
     }
   };
 
+  const handleRenameSession = async (sessionId: string, title: string) => {
+    const updated = await taelIpc.renameSession(sessionId, title);
+    if (updated) {
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    }
+  };
+
+  const handleExportChat = async () => {
+    if (!activeSessionId) return;
+    const md = await taelIpc.exportSession(activeSessionId, "markdown");
+    if (md && navigator.clipboard) {
+      await navigator.clipboard.writeText(md);
+      setMemoryNotice("Copied Markdown chat export to clipboard.");
+    }
+  };
+
+  const handleRegenerateLast = async () => {
+    if (isGenerating) return;
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    if (!lastUser) return;
+    await dispatchPrompt(lastUser.content, lastUser.enhanced_prompt ?? undefined);
+  };
+
+  const handleResetDefaults = async () => {
+    const res = await taelIpc.resetSettings();
+    setMemorySettings(res.memory_settings);
+    setAdaptiveSettings({
+      adaptiveEnabled: true,
+      promptEnhancementEnabled: true,
+      temperature: 0.7,
+      topP: 0.9,
+      maxTokens: 1024,
+    });
+    setMemoryNotice("Settings reset to config/default.toml defaults.");
+  };
+
   const handleLoadModel = async (filePath?: string) => {
     setModelBusy(true);
     setAppError(null);
@@ -355,6 +396,7 @@ export default function App() {
         onSelectSession={(sid) => void handleSelectSession(sid)}
         onNewChat={handleNewChat}
         onDeleteSession={(sid) => void handleDeleteSession(sid)}
+        onRenameSession={(sid, title) => void handleRenameSession(sid, title)}
         onOpenSearch={() => setSearchOpen(true)}
       />
 
@@ -422,6 +464,8 @@ export default function App() {
               onSubmitRawPrompt={(raw) => void handleSubmitRawPrompt(raw)}
               onResolveDraft={(action, edited) => void handleResolveDraft(action, edited)}
               onSaveToMemory={(cat, content) => void handleSaveMessageToMemory(cat, content)}
+              onRegenerateLast={() => void handleRegenerateLast()}
+              onExportChat={() => void handleExportChat()}
               onStopGeneration={() => {
                 void taelIpc.cancelGeneration().finally(() => {
                   setIsGenerating(false);
@@ -488,6 +532,7 @@ export default function App() {
               settings={adaptiveSettings}
               onChange={handleUpdateAdaptive}
               tomlConfig={tomlConfig}
+              onResetDefaults={handleResetDefaults}
             />
           )}
         </div>
