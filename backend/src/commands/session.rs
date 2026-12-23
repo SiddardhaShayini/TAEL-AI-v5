@@ -91,6 +91,38 @@ pub async fn session_delete(
 }
 
 #[tauri::command]
+pub async fn session_rename(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    session_id: String,
+    title: String,
+) -> Result<Value, String> {
+    run_session_cmd(
+        app,
+        runtime,
+        "session_rename",
+        json!({ "session_id": session_id, "title": title }),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn session_export(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    session_id: String,
+    format: Option<String>,
+) -> Result<Value, String> {
+    run_session_cmd(
+        app,
+        runtime,
+        "session_export",
+        json!({ "session_id": session_id, "format": format.unwrap_or_else(|| "markdown".to_string()) }),
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn settings_get_all(
     app: AppHandle,
     runtime: State<'_, ModelRuntimeState>,
@@ -106,4 +138,12 @@ pub async fn settings_set(
     value: String,
 ) -> Result<Value, String> {
     run_session_cmd(app, runtime, "settings_set", json!({ "key": key, "value": value })).await
+}
+
+#[tauri::command]
+pub async fn settings_reset(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+) -> Result<Value, String> {
+    run_session_cmd(app, runtime, "settings_reset", json!({})).await
 }

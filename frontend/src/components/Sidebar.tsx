@@ -3,6 +3,7 @@ import {
   Cpu,
   FileText,
   MessageSquare,
+  Pencil,
   Plus,
   Search,
   Settings,
@@ -20,6 +21,7 @@ interface SidebarProps {
   onSelectSession: (sessionId: string) => void;
   onNewChat: () => void;
   onDeleteSession: (sessionId: string) => void;
+  onRenameSession?: (sessionId: string, title: string) => void;
   onOpenSearch?: () => void;
 }
 
@@ -39,6 +41,7 @@ export function Sidebar({
   onSelectSession,
   onNewChat,
   onDeleteSession,
+  onRenameSession,
   onOpenSearch,
 }: SidebarProps) {
   return (
@@ -107,6 +110,19 @@ export function Sidebar({
                 >
                   {s.title}
                 </button>
+                {onRenameSession && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = window.prompt("Rename conversation:", s.title);
+                      if (next && next.trim()) onRenameSession(s.id, next.trim());
+                    }}
+                    className="ml-1 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+                    title="Rename chat"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onDeleteSession(s.id)}

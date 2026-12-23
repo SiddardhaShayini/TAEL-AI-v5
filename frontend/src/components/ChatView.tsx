@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BookmarkPlus, Check, FileSearch, Paperclip, Send, Sparkles, Square, X } from "lucide-react";
+import { BookmarkPlus, Check, Download, FileSearch, Paperclip, RotateCcw, Send, Sparkles, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarkdownMessage } from "@/components/MarkdownMessage";
 import type { ChatMessage, MemoryItem, ModelHealth, PromptDraft } from "@/types/tael";
@@ -19,6 +19,8 @@ interface ChatViewProps {
   onSubmitRawPrompt: (raw: string) => void;
   onResolveDraft: (action: "approve" | "edit" | "skip", edited?: string) => void;
   onSaveToMemory: (category: MemoryItem["category"], content: string) => void;
+  onRegenerateLast?: () => void;
+  onExportChat?: () => void;
   onStopGeneration: () => void;
   onLoadDefaultModel: () => void;
 }
@@ -38,6 +40,8 @@ export function ChatView({
   onSubmitRawPrompt,
   onResolveDraft,
   onSaveToMemory,
+  onRegenerateLast,
+  onExportChat,
   onStopGeneration,
   onLoadDefaultModel,
 }: ChatViewProps) {
@@ -114,6 +118,17 @@ export function ChatView({
                     <BookmarkPlus className="h-3 w-3" />
                     Remember
                   </button>
+                  {msg.role === "assistant" && idx === messages.length - 1 && !isGenerating && onRegenerateLast && (
+                    <button
+                      type="button"
+                      onClick={onRegenerateLast}
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] hover:bg-secondary/60"
+                      title="Regenerate last response"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Regenerate
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -213,6 +228,12 @@ export function ChatView({
                 <Paperclip className="h-3.5 w-3.5" />
                 {uploading ? "Indexing..." : "Upload File"}
               </Button>
+              {messages.length > 0 && onExportChat && (
+                <Button type="button" size="sm" variant="ghost" onClick={onExportChat} title="Copy Markdown export">
+                  <Download className="h-3.5 w-3.5" />
+                  Export
+                </Button>
+              )}
               {focusedDocument && (
                 <span className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-[11px] text-foreground">
                   Focused: {focusedDocument.name}
