@@ -151,10 +151,19 @@ $env:CARGO_BUILD_JOBS = "2"
 | [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | Verification results & 30-minute target-laptop soak test |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute to TAEL AI v5 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards & Contributor Covenant 2.1 |
-| [LICENSE](LICENSE) | Apache License 2.0 |
+| [LICENSE](LICENSE) | Apache License 2.0 (Open-Source License) |
+| [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md) | Commercial Use License (Enterprise / OEM / Proprietary) |
+
+---
+
+## Dual Licensing
+
+TAEL AI is dual-licensed:
+- **Open-Source:** [Apache License, Version 2.0](LICENSE)
+- **Commercial:** [Commercial Use License](LICENSE-COMMERCIAL.md) (for proprietary distribution, white-label/managed offerings, or enterprise support/SLA)
 
 ---
 
 <p align="center">
-  Licensed under the <a href="LICENSE">Apache License 2.0</a> &bull; Built by Siddardha Shayini
+  Dual-licensed under <a href="LICENSE">Apache License 2.0</a> and <a href="LICENSE-COMMERCIAL.md">Commercial Use License</a>
 </p>
