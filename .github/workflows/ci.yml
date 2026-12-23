@@ -38,5 +38,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Stage gitignored resource placeholders for tauri-build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "frontend/dist" | Out-Null
+          Set-Content -Path "frontend/dist/index.html" -Value "<!doctype html><html></html>"
+          $bge = "ai/embeddings/models/bge-small-en-v1.5"
+          New-Item -ItemType Directory -Force -Path "$bge/onnx" | Out-Null
+          foreach ($f in @("config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "onnx/model.onnx")) {
+            New-Item -ItemType File -Force -Path "$bge/$f" | Out-Null
+          }
       - name: Cargo test
         run: cargo test --manifest-path backend/Cargo.toml -j 2

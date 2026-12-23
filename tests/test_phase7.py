@@ -11,12 +11,17 @@ import pymupdf
 from PIL import Image
 import psutil
 
-from ai.embeddings import BgeSmallEmbedder
+from ai.embeddings import BgeSmallEmbedder, DEFAULT_EMBEDDING_MODEL_DIR
 from ai.engine import AIEngine
 from ai.hardware import HardwareMonitor
 from ai.rag import OcrUnavailableError, RagPausedError, RagPipeline, chunk_text, parse_document
 from config import load_config
 from database import DatabaseManager
+
+_HAS_BGE_ONNX = (
+    (DEFAULT_EMBEDDING_MODEL_DIR / "onnx" / "model.onnx").is_file()
+    and (DEFAULT_EMBEDDING_MODEL_DIR / "tokenizer.json").is_file()
+)
 
 
 class TestPhase7RagPipeline(unittest.TestCase):
@@ -27,6 +32,7 @@ class TestPhase7RagPipeline(unittest.TestCase):
         for ch in chunks:
             self.assertLessEqual(len(ch), 210)
 
+    @unittest.skipUnless(_HAS_BGE_ONNX, "BAAI/bge-small-en-v1.5 ONNX weights not present")
     def test_embedder_on_demand_load_and_unload(self) -> None:
         embedder = BgeSmallEmbedder(threads=2)
         self.assertFalse(embedder.is_loaded)
@@ -37,6 +43,7 @@ class TestPhase7RagPipeline(unittest.TestCase):
         embedder.unload()
         self.assertFalse(embedder.is_loaded)
 
+    @unittest.skipUnless(_HAS_BGE_ONNX, "BAAI/bge-small-en-v1.5 ONNX weights not present")
     def test_pdf_ingestion_retrieval_and_ai_engine_context(self) -> None:
         cfg = load_config(user_path=None)
         with tempfile.TemporaryDirectory() as tmp:
@@ -127,6 +134,7 @@ class TestPhase7RagPipeline(unittest.TestCase):
                 with self.assertRaises(RagPausedError):
                     rag.ingest_file(md_path)
 
+    @unittest.skipUnless(_HAS_BGE_ONNX, "BAAI/bge-small-en-v1.5 ONNX weights not present")
     def test_fifty_page_pdf_batch_indexing_ram_safety(self) -> None:
         cfg = load_config(user_path=None)
         with tempfile.TemporaryDirectory() as tmp:
