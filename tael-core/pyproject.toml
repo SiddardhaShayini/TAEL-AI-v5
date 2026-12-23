@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tael-core"
-version = "5.0.0"
+version = "5.1.0"
 description = "Shared local-first AI core for TAEL AI v5 and TAEL Agent v6"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
