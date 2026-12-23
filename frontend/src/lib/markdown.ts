@@ -70,6 +70,18 @@ const md = new MarkdownIt({
   },
 });
 
+const SAFE_PROTOCOLS = /^(https?:|mailto:|#|\/)/i;
+
+md.validateLink = (url: string): boolean => {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("//")) return false;
+  if (trimmed.includes(":")) {
+    return SAFE_PROTOCOLS.test(trimmed);
+  }
+  return true;
+};
+
 export function renderMarkdownHtml(markdown: string): string {
   return md.render(markdown);
 }

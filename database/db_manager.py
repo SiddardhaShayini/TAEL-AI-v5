@@ -9,6 +9,7 @@ from typing import Optional
 from database.connection import DEFAULT_DB_PATH, close_connection, open_connection
 from database.migrations import apply_migrations, get_schema_version
 from database.repositories import (
+    AuditLogRepository,
     DocumentsRepository,
     EmbeddingsRepository,
     MemoriesRepository,
@@ -43,6 +44,7 @@ class DatabaseManager:
         self.embeddings = EmbeddingsRepository(self.conn)
         self.search = SearchRepository(self.conn)
         self.tools_permissions = ToolsPermissionsRepository(self.conn)
+        self.audit_log = AuditLogRepository(self.conn)
         self.models = ModelsRepository(self.conn)
         self.prompt_history = PromptHistoryRepository(self.conn)
         self.statistics = StatisticsRepository(self.conn)

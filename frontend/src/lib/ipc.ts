@@ -245,6 +245,10 @@ export const taelIpc = {
   resetSettings: async (): Promise<{ memory_settings: MemorySettings }> => {
     return safeInvoke("settings_reset");
   },
+  wipeAllData: async (): Promise<boolean> => {
+    const res = await safeInvoke<{ wiped: boolean }>("data_wipe_all", { confirm: true });
+    return Boolean(res.wiped);
+  },
   getHardwareStatus: async (): Promise<{ snapshot: HardwareSnapshot }> => {
     return safeInvoke("hardware_status");
   },

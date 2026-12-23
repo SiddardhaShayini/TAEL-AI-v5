@@ -58,6 +58,8 @@ pub fn run() {
             commands::session::settings_get_all,
             commands::session::settings_set,
             commands::session::settings_reset,
+            commands::session::data_wipe_all,
+            commands::session::audit_list,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {

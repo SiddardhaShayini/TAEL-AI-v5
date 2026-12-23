@@ -36,6 +36,8 @@
     "rag_delete_document",
     "rag_unload_embedder",
     "diagnostics_export",
+    "data_wipe_all",
+    "audit_list",
     "shutdown"
   ],
   "events": [

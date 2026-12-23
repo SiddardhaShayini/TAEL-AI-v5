@@ -709,6 +709,7 @@ class ToolsPermissionsRepository:
         ).fetchone()
         return dict(row) if row else None
 
+
     def list_permissions(self) -> list[dict[str, Any]]:
         rows = self.conn.execute("SELECT * FROM permissions ORDER BY created_at DESC").fetchall()
         return _rows_to_dicts(rows)
@@ -717,6 +718,40 @@ class ToolsPermissionsRepository:
         cur = self.conn.execute("DELETE FROM permissions WHERE id = ?", (permission_id,))
         self.conn.commit()
         return cur.rowcount > 0
+
+
+class AuditLogRepository:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def record(
+        self,
+        action: str,
+        decision: str,
+        *,
+        tool_name: Optional[str] = None,
+        scope: Optional[str] = None,
+        detail: Optional[str] = None,
+    ) -> dict[str, Any]:
+        aid = _new_id()
+        now = _utc_now()
+        self.conn.execute(
+            """
+            INSERT INTO audit_log (id, action, tool_name, scope, decision, detail, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (aid, action, tool_name, scope, decision, detail, now),
+        )
+        self.conn.commit()
+        row = self.conn.execute("SELECT * FROM audit_log WHERE id = ?", (aid,)).fetchone()
+        return dict(row)  # type: ignore[arg-type]
+
+    def list_recent(self, limit: int = 50) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM audit_log ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return _rows_to_dicts(rows)
 
 
 class ModelsRepository:
