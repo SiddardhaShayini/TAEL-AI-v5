@@ -21,6 +21,7 @@ from ai.hardware import DegradationPolicy, HardwareMonitor, HardwareSnapshot, Re
 from ai.logging_config import setup_logging
 from ai.memory import MemoryManager
 from ai.models.gguf_inspector import inspect_gguf
+from ai.models.verifier import verify_file_sha256
 from ai.providers.base import GenerationConfig
 from ai.providers.llama_cpp_provider import LlamaCppProvider
 from ai.rag import RagPipeline
@@ -368,6 +369,15 @@ def main() -> int:
                     _emit({"type": "ok", "id": req_id, "wiped": True})
                 elif cmd == "audit_list":
                     _emit({"type": "ok", "id": req_id, "entries": db.audit_log.list_recent(limit=int(req.get("limit", 30)))})
+                elif cmd == "verify_checksum":
+                    try:
+                        res = verify_file_sha256(
+                            str(req.get("file_path", "")),
+                            str(req.get("expected_sha256", "")),
+                        )
+                        _emit({"type": "ok", "id": req_id, "verification": res})
+                    except UnsafePathError as sec_exc:
+                        _emit_error(req_id, "TAEL_ERR_INVALID_INPUT", str(sec_exc))
                 elif cmd == "stream":
                     if gen_thread is not None and gen_thread.is_alive():
                         _emit({"type": "error", "id": req_id, "error": "Generation already in progress"})

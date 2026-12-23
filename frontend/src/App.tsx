@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, AlertTriangle, X } from "lucide-react";
 import { ChatView } from "@/components/ChatView";
 import { DocumentsView } from "@/components/DocumentsView";
+import { FirstRunWizard } from "@/components/FirstRunWizard";
 import { GlobalSearchModal } from "@/components/GlobalSearchModal";
 import { MemoryView } from "@/components/MemoryView";
 import { ModelsView, SettingsView } from "@/components/ModelsSettingsView";
@@ -53,6 +54,7 @@ export default function App() {
   const [appError, setAppError] = useState<string | null>(null);
   const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [tomlConfig, setTomlConfig] = useState<Record<string, unknown> | null>(null);
   const [adaptiveSettings, setAdaptiveSettings] = useState<AdaptiveSettings>({
     adaptiveEnabled: true,
@@ -112,6 +114,12 @@ export default function App() {
         adaptiveEnabled: map.get("ai.adaptive_enabled") !== "false",
         promptEnhancementEnabled: map.get("ai.prompt_enhancement_enabled") !== "false",
       }));
+      const onboardingDone = map.get("app.onboarding_done") === "true";
+      const noModels = modelList.status === "fulfilled" && modelList.value.length === 0;
+      const notLoaded = mHealth.status === "fulfilled" && !mHealth.value.loaded;
+      if (!onboardingDone && noModels && notLoaded) {
+        setWizardOpen(true);
+      }
     }
     if (hw.status === "fulfilled") setHardware(hw.value.snapshot);
   }, []);
@@ -424,6 +432,23 @@ export default function App() {
         onSelectMemoryTab={() => setActiveTab("memory")}
       />
 
+      <FirstRunWizard
+        open={wizardOpen}
+        modelLoaded={modelHealth.loaded}
+        memorySettings={memorySettings}
+        onLoadModel={handleLoadModel}
+        onUpdateMemorySettings={async (patch) => {
+          const updated = await taelIpc.setMemorySettings(patch);
+          setMemorySettings(updated);
+        }}
+        onComplete={() => {
+          setWizardOpen(false);
+          if (isTauriRuntime()) {
+            void taelIpc.setSetting("app.onboarding_done", "true");
+          }
+        }}
+      />
+
       <div className="flex flex-1 flex-col overflow-hidden">
         {hardware?.warning_message && (
           <div className="flex items-center gap-2 border-b border-border bg-secondary px-4 py-2 text-xs">
@@ -547,6 +572,7 @@ export default function App() {
               tomlConfig={tomlConfig}
               onResetDefaults={handleResetDefaults}
               onWipeAllData={handleWipeAllData}
+              onOpenWizard={() => setWizardOpen(true)}
             />
           )}
         </div>
