@@ -83,3 +83,27 @@ pub async fn export_diagnostics(
     .await
     .map_err(|e| format!("Task join error: {e}"))?
 }
+
+/// Compute and optionally verify the SHA-256 checksum of a local GGUF or installer file.
+#[tauri::command]
+pub async fn verify_checksum(
+    app: AppHandle,
+    runtime: State<'_, ModelRuntimeState>,
+    file_path: String,
+    expected_sha256: Option<String>,
+) -> Result<Value, String> {
+    let inner = Arc::clone(&runtime.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        inner.request(
+            Some(app),
+            "verify_checksum",
+            json!({
+                "file_path": file_path,
+                "expected_sha256": expected_sha256.unwrap_or_default(),
+            }),
+            Duration::from_secs(30),
+        )
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}

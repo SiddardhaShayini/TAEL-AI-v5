@@ -23,6 +23,7 @@ pub fn run() {
             commands::health::ping,
             commands::health::db_health,
             commands::health::export_diagnostics,
+            commands::health::verify_checksum,
             commands::model::model_list,
             commands::model::model_inspect,
             commands::model::model_load,

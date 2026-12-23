@@ -38,6 +38,7 @@
     "diagnostics_export",
     "data_wipe_all",
     "audit_list",
+    "verify_checksum",
     "shutdown"
   ],
   "events": [

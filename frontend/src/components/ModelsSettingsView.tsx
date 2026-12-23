@@ -145,6 +145,7 @@ interface SettingsViewProps {
   tomlConfig: Record<string, unknown> | null;
   onResetDefaults?: () => Promise<void>;
   onWipeAllData?: () => Promise<void>;
+  onOpenWizard?: () => void;
 }
 
 export function SettingsView({
@@ -153,8 +154,10 @@ export function SettingsView({
   tomlConfig,
   onResetDefaults,
   onWipeAllData,
+  onOpenWizard,
 }: SettingsViewProps) {
   const [diagStatus, setDiagStatus] = useState<string | null>(null);
+  const [checksumStatus, setChecksumStatus] = useState<string | null>(null);
   return (
     <div className="h-full overflow-y-auto p-6">
       <div className="mx-auto max-w-3xl space-y-6">
@@ -283,6 +286,43 @@ export function SettingsView({
             </Button>
           </div>
           {diagStatus && <p className="text-[11px] text-muted-foreground">{diagStatus}</p>}
+        </div>
+
+        <div className="space-y-2 rounded-md border border-border p-4 text-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium">Offline SHA-256 Checksum Verifier</p>
+              <p className="text-muted-foreground">
+                Compute SHA-256 of any local `.gguf` model or installer without internet access.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              {onOpenWizard && (
+                <Button size="sm" variant="ghost" onClick={onOpenWizard}>
+                  Setup Wizard
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void taelIpc.pickGgufFile().then((picked) => {
+                    if (!picked) return;
+                    setChecksumStatus("Computing SHA-256...");
+                    void taelIpc
+                      .verifyChecksum(picked)
+                      .then((v) => setChecksumStatus(`SHA-256: ${v.sha256}`))
+                      .catch((err) => setChecksumStatus(`Failed: ${String(err)}`));
+                  });
+                }}
+              >
+                Verify GGUF SHA-256
+              </Button>
+            </div>
+          </div>
+          {checksumStatus && (
+            <p className="break-all font-mono text-[11px] text-muted-foreground">{checksumStatus}</p>
+          )}
         </div>
 
         {onResetDefaults && (

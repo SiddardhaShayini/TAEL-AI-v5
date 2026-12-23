@@ -256,6 +256,18 @@ export const taelIpc = {
     const res = await safeInvoke<{ path: string }>("export_diagnostics");
     return res.path;
   },
+  verifyChecksum: async (
+    filePath: string,
+    expectedSha256?: string
+  ): Promise<{ sha256: string; matched: boolean }> => {
+    const res = await safeInvoke<{
+      verification: { sha256: string; matched: boolean };
+    }>("verify_checksum", {
+      filePath,
+      expectedSha256: expectedSha256 ?? null,
+    });
+    return res.verification;
+  },
 
   // Event Listeners
   onToken: (cb: (payload: { token: string; session_id?: string | null }) => void): Promise<UnlistenFn> =>
